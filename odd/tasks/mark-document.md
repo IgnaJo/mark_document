@@ -20,13 +20,13 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 
 ## Tasks
 
-- T1. Andamiaje: pyproject, paquete src, gitignore. (inline)
-- T2. Dominio: modelos, reglas, parseo de fechas en español. (inline)
-- T3. Adaptadores: Excel con selección de hoja; manual. (inline)
-- T4. Descubrimiento y asignación pre-completada. (inline)
-- T5. Motor de estampado + plantilla `sello_proto.pdf`. (inline)
-- T6. UI PySide6 con worker en hilo. (inline)
-- T7. Tests, README y suite verde. (inline)
+- T1. Andamiaje: pyproject, paquete src, gitignore. — done — 177f2e6
+- T2. Dominio: modelos, reglas, parseo de fechas en español. — done — 1604d4e
+- T3. Adaptadores: Excel con selección de hoja; manual. — done — 64f36ef
+- T4. Descubrimiento y asignación pre-completada. — done — 64f36ef
+- T5. Motor de estampado + plantilla `sello_proto.pdf`. — done — 64f36ef
+- T6. UI PySide6 con worker en hilo. — done — 8704120
+- T7. Tests, README y suite verde. — done — 8704120
 
 ## Log
 
@@ -39,3 +39,4 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - L7 (usuario): "perfecto, procede" (autoriza implementación).
 - L8 (decisión): página de salida extiende la altura (banda superior configurable) preservando el contenido original 1:1; modo alternativo "keep_a4_scale" disponible por configuración.
 - L9 (decisión): fecha estampada = `FECHA REP.` por defecto, configurable a `FECHA OP`.
+- L10 (verificación): `python3 -m pytest -q` → 20 passed. Smoke UI offscreen OK (`MainWindow` instancia). Integración E2E: salida con altura 914 pt y texto `57228`/`87623` en el PDF final.
