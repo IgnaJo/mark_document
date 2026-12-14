@@ -1,0 +1,50 @@
+##  Contexto 
+para un registro documental se asigna un número Repertorio, el cual puede tener hasta 100 números de protocolizados asociados, además de añadir la fecha. actualmente se lleva un registro en una plantilla excel sobre estos datos y se usa adobe reader action para ir añadiendo el membrete por medio de "comprobación de documento" "Ajuste A4" con los datos, esto convierte el proceso en semi automatizado ya que hay que ir ingresando por carpeta los datos e ir cargándolos.
+
+## Requisito
+Se necesita agregar el sello con los valores del registro en forma de  "Marca de agua" de agua a cada documento pdf, para esto se debe agregar espacio necesario para "estampar"  los datos en la esquina superior derecha.
+
+## Consideraciones
+los documentos se encuentran en un directorio principal, en su interior pueden haber n cantidad de subdirectorios en los cuales se encuentran los PDFs, con un maximo de 100 por directorio, ejemplo si un directorio principal contiene 1340 documentos, estos se ubican repartidos en 14 subdirectorios, 13 tienen 100 pdf y el 14 contiene 40 pdf.
+
+
+### Ejemplo de Tabla
+
+
+
+| FECHA OP           | N° DOCS | OT     | N° REP. | N°PROTO | PROTO FIN | FECHA REP.     | NOTARIO   |
+| ------------------ | ------- | ------ | ------- | ------- | --------- | -------------- | --------- |
+| 07 diciembre, 2026 | 100     | 123456 | 87623   | 57228   | 57327     | 23 julio, 2021 | notario 1 |
+| 07 diciembre, 2026 | 100     | 123456 | 87624   | 57328   | 57427     | 26 julio, 2021 | notario 1 |
+| 07 diciembre, 2026 | 100     | 123456 | 87628   | 57429   | 57528     | 27 julio, 2021 | notario 1 |
+| 07 diciembre, 2026 | 57      | 123456 | 87629   | 57529   | 57628     | 28 julio, 2021 | notario 1 |
+
+
+
+Distribución Directorios
+
+```mermaid
+flowchart TD
+    A["<b>Directorio Principal</b><br/>07 diciembre, 2026"]
+
+    A --> B1["<b>Subdirectorio</b><br/>Nº Repertorio 87623<br/>Protocolizados<br/>57228 - 57327"]
+    A --> B2["<b>Subdirectorio</b><br/>Nº Repertorio 87624<br/>Protocolizados<br/>57328 - 57427"]
+    A --> B3["<b>Subdirectorio</b><br/>Nº Repertorio 87628<br/>Protocolizados<br/>57429 - 57529"]
+    A --> B4["<b>Subdirectorio</b><br/>Nº Repertorio 87629<br/>Protocolizados<br/>57530 - 57629"]
+```
+
+
+## Definiciones de la solución
+
+### Carga de datos
+- La herramienta acepta dos formas de carga, a elección del usuario: **Excel** o **ingreso manual** de los datos.
+- Con Excel, el usuario **elige qué hoja** clasificatoria utilizar.
+- La tabla de asignación se **pre-completa** con los valores cargados (`N° REP.`, `N°PROTO` a `PROTO FIN` y `FECHA REP.`). El operador puede ajustar cada fila antes de estampar, ya que los documentos no tienen un orden estricto respecto del número de protocolizado.
+
+### Membrete
+- Se dispone de una **plantilla del membrete** llamada "sello_proto" que define posición, tipografía y estilo del sello a estampar en la esquina superior derecha.
+- El proceso aplica esa plantilla a cada PDF, agregando previamente el espacio necesario.
+
+### Tecnologías
+- Python + PyMuPDF (manipulación de PDF), openpyxl (lectura de Excel) y PySide6 (interfaz de escritorio).
+- La salida se escribe en una carpeta separada; nunca se sobrescribe el PDF original.
