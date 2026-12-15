@@ -59,5 +59,5 @@ def test_end_to_end_pipeline(tmp_path):
         assert result.ok, result.error
         assert dest.exists()
         doc = pymupdf.open(dest)
-        assert round(doc[0].rect.height) == 842 + 72
+        assert round(doc[0].rect.height) == 842 + 144
         doc.close()

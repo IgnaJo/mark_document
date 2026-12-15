@@ -43,7 +43,8 @@ flowchart TD
 
 ### Membrete
 - Se dispone de una **plantilla del membrete** llamada "sello_proto" que define posición, tipografía y estilo del sello a estampar en la esquina superior derecha.
-- El proceso aplica esa plantilla a cada PDF, agregando previamente el espacio necesario.
+- El resultado replica la referencia de Adobe (`example_post.pdf`): la página crece 144 pt (de 792 a 936 pt, Letter) conservando el contenido original anclado arriba, y el sello se superpone en la esquina superior derecha con su marco en la posición medida.
+- Los valores se escriben a 14 pt (N° protocolizado) y 13 pt (N° repertorio y fecha), destacando sobre las etiquetas de 6 pt de la plantilla. La fecha se estampa como `DD-MM-AAAA`.
 
 ### Tecnologías
 - Python + PyMuPDF (manipulación de PDF), openpyxl (lectura de Excel) y PySide6 (interfaz de escritorio).

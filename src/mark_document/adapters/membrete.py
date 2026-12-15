@@ -16,6 +16,18 @@ _LABEL_DE = "DE"
 
 FALLBACK_FONT = "helv"
 
+# Reference stamp layout measured from the Adobe output (example_post.pdf).
+# Coordinates are in template points and already account for the template's
+# own crop box (which PyMuPDF normalizes to 0,0).
+_REF_ANCHORS = {
+    "protocolizado": (89.25, 22.90),
+    "rep": (34.23, 38.63),
+    "de": (102.73, 38.63),
+}
+_REF_SIZE_PROTOCOLIZADO = 14.0
+_REF_SIZE_DETAIL = 13.0
+_DATE_FORMAT = "%d-%m-%Y"
+
 
 class MembreteTemplate:
     """Renders one filled stamp page from the ``sello_proto.pdf`` template.
@@ -26,8 +38,10 @@ class MembreteTemplate:
         REP N°            DE
         DOCUMENTO
 
-    Values are inserted right after their anchor tokens, preserving the
-    template layout (graphics, boxes and fonts stay untouched).
+    When the template matches the reference layout, values are written at the
+    positions measured from the reference output (larger value font, so they
+    stand out from the 6pt labels). Otherwise values are inserted right after
+    their anchor tokens.
     """
 
     def __init__(self, path: Path, font_path: Optional[Path] = None):
@@ -36,27 +50,57 @@ class MembreteTemplate:
             raise FileNotFoundError(f"No existe la plantilla: {self.path}")
         self.font_path = Path(font_path) if font_path else None
 
-    def render(self, values: StampValues) -> bytes:
+    def border_rect(self):
+        """Return the stamp frame rectangle in template coordinates, if any."""
+        doc = pymupdf.open(self.path)
+        try:
+            page = doc[0]
+            best = None
+            for drawing in page.get_drawings():
+                rect = drawing["rect"]
+                if rect.width <= 50 or rect.height <= 20:
+                    continue
+                if rect.width >= page.rect.width - 1:
+                    continue  # full-page background
+                if best is None or rect.get_area() > best.get_area():
+                    best = rect
+            return best
+        finally:
+            doc.close()
+
+    def render(self, values: StampValues, font_scale: float = 1.0) -> bytes:
         doc = pymupdf.open(self.path)
         page = doc[0]
         words = page.get_text("words")
 
-        lines = _group_by_line(words)
-        anchors = _resolve_anchors(lines)
+        if _is_reference_template(page):
+            anchors = _REF_ANCHORS
+            size_proto = _REF_SIZE_PROTOCOLIZADO * font_scale
+            size_detail = _REF_SIZE_DETAIL * font_scale
+        else:
+            lines = _group_by_line(words)
+            anchors = _resolve_anchors(lines)
+            size_proto = size_detail = _font_size(words, anchors)
 
-        size = _font_size(words, anchors)
         color = (0, 0, 0)
-        date_text = values.fecha_rep.strftime("%d/%m/%Y") if values.fecha_rep else ""
+        date_text = values.fecha_rep.strftime(_DATE_FORMAT) if values.fecha_rep else ""
 
-        _write(page, anchors, "protocolizado", str(values.proto), size, color, self.font_path)
-        _write(page, anchors, "rep", values.num_rep, size, color, self.font_path)
+        _write(page, anchors.get("protocolizado"), str(values.proto), size_proto, color, self.font_path)
+        _write(page, anchors.get("rep"), values.num_rep, size_detail, color, self.font_path)
         if date_text:
-            _write(page, anchors, "de", date_text, size, color, self.font_path)
+            _write(page, anchors.get("de"), date_text, size_detail, color, self.font_path)
 
         buffer = io.BytesIO()
         doc.save(buffer, garbage=4, deflate=True)
         doc.close()
         return buffer.getvalue()
+
+
+def _is_reference_template(page) -> bool:
+    if not (170.0 <= page.rect.width <= 200.0):
+        return False
+    text = page.get_text().upper()
+    return _LABEL_PROTOCOLIZADO in text and _LABEL_REP in text
 
 
 def _group_by_line(words: List[Tuple]) -> dict:
@@ -109,11 +153,8 @@ def _font_size(words: List[Tuple], anchors: dict) -> float:
     return max(6.0, round(heights[len(heights) // 2], 1))
 
 
-def _write(page, anchors, key, text, size, color, font_path) -> None:
-    if not text:
-        return
-    point = anchors.get(key)
-    if point is None:
+def _write(page, point, text, size, color, font_path) -> None:
+    if not text or point is None:
         return
     kwargs = dict(fontsize=size, color=color)
     if font_path:

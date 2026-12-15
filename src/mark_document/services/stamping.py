@@ -13,10 +13,17 @@ from ..domain.models import Assignment, StampValues
 
 @dataclass
 class StampOptions:
-    band: float = 72.0  # points reserved at the top (1 inch)
-    page_mode: str = "extend"  # "extend" | "keep_a4_scale"
+    band: float = 144.0  # extra height added in "reference" mode (Letter -> 936)
+    page_mode: str = "reference"  # "reference" | "extend" | "keep_a4_scale"
     stamp_margin: float = 14.0
-    stamp_height_ratio: float = 0.80  # of the band
+    stamp_height_ratio: float = 0.80  # of the band (legacy modes only)
+
+
+# Reference stamp geometry measured from the Adobe output (example_post.pdf):
+# the frame sits at the top-right corner of a 612pt-wide page.
+_REF_RIGHT_MARGIN = 30.531
+_REF_TOP = 18.888
+_REF_BORDER_W = 169.242
 
 
 @dataclass
@@ -52,25 +59,44 @@ def stamp_pdf(
         return StampResult(src, output, ok=False, error="Salida igual al original.")
 
     try:
-        template_bytes = template.render(values)
+        mode = _mode_scale(options)
+        reference_border = None
+        reference_scale = 1.0
+        if mode == "reference":
+            reference_border = template.border_rect()
+            if reference_border is not None and reference_border.width > 0:
+                reference_scale = _REF_BORDER_W / reference_border.width
+            template_bytes = template.render(values, font_scale=1.0 / reference_scale)
+        else:
+            template_bytes = template.render(values)
+
         doc = pymupdf.open(src)
         stamp = pymupdf.open("pdf", template_bytes)
         out = pymupdf.open()
 
-        scale = _mode_scale(options)
         for page in doc:
             width = page.rect.width
             height = page.rect.height
-            if scale == "extend":
+            if mode == "reference":
+                new_h = height + options.band
+                new_page = out.new_page(width=width, height=new_h)
+                # Keep the source content anchored at the top; extra space goes below.
+                target = pymupdf.Rect(0, 0, width, height)
+                new_page.show_pdf_page(target, doc, page.number, keep_proportion=False)
+                _place_stamp_reference(
+                    new_page, stamp, width, reference_border, reference_scale
+                )
+            elif mode == "extend":
                 new_h = height + options.band
                 new_page = out.new_page(width=width, height=new_h)
                 target = pymupdf.Rect(0, options.band, width, new_h)
                 new_page.show_pdf_page(target, doc, page.number, keep_proportion=False)
+                _place_stamp(new_page, stamp, width, options)
             else:
                 new_page = out.new_page(width=width, height=height)
                 target = pymupdf.Rect(0, options.band, width, height)
                 new_page.show_pdf_page(target, doc, page.number, keep_proportion=True)
-            _place_stamp(new_page, stamp, width, options)
+                _place_stamp(new_page, stamp, width, options)
 
         output.parent.mkdir(parents=True, exist_ok=True)
         out.save(output, garbage=4, deflate=True)
@@ -84,7 +110,26 @@ def stamp_pdf(
 
 
 def _mode_scale(options: StampOptions) -> str:
-    return options.page_mode if options.page_mode in ("extend", "keep_a4_scale") else "extend"
+    if options.page_mode in ("reference", "extend", "keep_a4_scale"):
+        return options.page_mode
+    return "reference"
+
+
+def _place_stamp_reference(page, stamp_doc, page_width: float, border, scale: float) -> None:
+    """Place the stamp so its frame lands at the measured top-right position."""
+    if stamp_doc.page_count == 0 or border is None:
+        return
+    stamp_page = stamp_doc[0]
+    sw, sh = stamp_page.rect.width, stamp_page.rect.height
+    if sw <= 0 or sh <= 0:
+        return
+    x1 = page_width - _REF_RIGHT_MARGIN
+    frame_x0 = x1 - _REF_BORDER_W
+    frame_y0 = _REF_TOP
+    x0 = frame_x0 - border.x0 * scale
+    y0 = frame_y0 - border.y0 * scale
+    rect = pymupdf.Rect(x0, y0, x0 + sw * scale, y0 + sh * scale)
+    page.show_pdf_page(rect, stamp_doc, 0, keep_proportion=False)
 
 
 def _place_stamp(page, stamp_doc, page_width: float, options: StampOptions) -> None:
