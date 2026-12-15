@@ -15,6 +15,7 @@ Rama: feat/mark-document. Estrategia de entrega: commit por unidad de trabajo. R
 - S8. `N° DOCS` distinto del rango de protocolizados ⇒ advertencia (warning), no bloqueo.
 - S9. La salida se escribe en carpeta separada; nunca se sobreescribe el PDF original. Vista previa antes de aplicar.
 - S10. UI de escritorio PySide6 con progreso en segundo plano (no congela la ventana).
+- S11. La salida debe alcanzar un resultado como `example_post.pdf` a partir de `example_pre.pdf`: página 612×936 (alto +144, contenido anclado arriba), marco del sello en la posición medida arriba-derecha, valores a 14 pt (protocolizado) y 13 pt (repertorio/fecha) y fecha `DD-MM-YYYY`.
 
 Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO`, `PROTO FIN`, `FECHA REP.`, `NOTARIO`.
 
@@ -27,6 +28,7 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - T5. Motor de estampado + plantilla `sello_proto.pdf`. — done — 64f36ef
 - T6. UI PySide6 con worker en hilo. — done — 8704120
 - T7. Tests, README y suite verde. — done — 8704120
+- T8. Modo `reference` que reproduce `example_post.pdf` (alto +144, contenido arriba, sello medido, valores 14/13 pt, fecha `DD-MM-YYYY`) + test de paridad. — done — 54901cd
 
 ## Log
 
@@ -40,3 +42,6 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - L8 (decisión): página de salida extiende la altura (banda superior configurable) preservando el contenido original 1:1; modo alternativo "keep_a4_scale" disponible por configuración.
 - L9 (decisión): fecha estampada = `FECHA REP.` por defecto, configurable a `FECHA OP`.
 - L10 (verificación): `python3 -m pytest -q` → 20 passed. Smoke UI offscreen OK (`MainWindow` instancia). Integración E2E: salida con altura 914 pt y texto `57228`/`87623` en el PDF final.
+- L11 (usuario): "ahora lo agregué" — agrega `example_pre.pdf` (612×792, sin sello). Análisis: `example_post.pdf` es 612×936; las 37 líneas de texto comunes tienen posiciones idénticas (0 diffs) ⇒ el contenido no se desplaza, el alto extra (+144) va abajo y el sello se superpone arriba-derecha.
+- L12 (decisión): modo `reference` por defecto. Marco del sello objetivo `Rect(412.21, 18.88, 581.47, 71.21)`; valores: protocolizado 14 pt en (493.3, 34.2), repertorio+fecha 13 pt en (434.7, 50.0). Anclas en coordenadas de plantilla derivadas de la referencia: protocolizado (89.25, 22.90), rep (34.23, 38.63), fecha (102.73, 38.63). Fecha `DD-MM-YYYY`.
+- L13 (verificación): estampando `example_pre` con 100128/195477/10-12-2026 se obtiene 612×936, encabezado en y=85.7, valores a ≤1 pt de `example_post` en x y ≤2.2 pt en y, marco en (404.0, 11.3, 588.5). Diff medio de píxeles en la zona del sello: 15.4 (variación de fuente). `python3 -m pytest -q` → 21 passed.
