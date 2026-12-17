@@ -34,18 +34,31 @@ def _is_pdf(path: Path) -> bool:
     return path.suffix.lower() == ".pdf"
 
 
+_POSITIONAL_FOLDER = re.compile(r"^P\s*(\d+)\b", re.IGNORECASE)
+
+
 def _digits(text: str) -> List[str]:
     return re.findall(r"\d+", text)
 
 
 def match_repertorio(folder_name: str, rows: List[RepertorioRow]) -> Optional[RepertorioRow]:
-    """Match a folder to a row by finding its ``N° REP.`` in the folder name."""
+    """Match a folder to a row by its ``N° REP.`` or by ``P<n>`` position.
+
+    Folders named ``P1``, ``P2``, ... map to the first, second, ... row of
+    the loaded registry, which is the layout used by some document sets.
+    """
     folder_digits = set(_digits(folder_name))
     candidates = [
         row for row in rows if str(row.num_rep) and str(row.num_rep) in folder_digits
     ]
     if len(candidates) == 1:
         return candidates[0]
+
+    positional = _POSITIONAL_FOLDER.match(folder_name.strip())
+    if positional:
+        index = int(positional.group(1)) - 1
+        if 0 <= index < len(rows):
+            return rows[index]
     return None
 
 

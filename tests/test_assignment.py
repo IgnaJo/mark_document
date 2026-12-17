@@ -15,6 +15,13 @@ def test_match_repertorio_by_digits_in_folder_name():
     assert matched is not None and matched.num_rep == "87624"
 
 
+def test_match_repertorio_by_p_position():
+    rows = [row("100128", 195472, 195571), row("100129", 195572, 195671)]
+    assert match_repertorio("P1", rows).num_rep == "100128"
+    assert match_repertorio("P2 - Protocolizados", rows).num_rep == "100129"
+    assert match_repertorio("P3", rows) is None
+
+
 def test_assignments_are_prefilled_in_order(tmp_path):
     pdfs = [tmp_path / f"{i}.pdf" for i in range(3)]
     group = FolderGroup(folder=tmp_path / "87623", pdfs=pdfs, row=row("87623", 100, 102))
