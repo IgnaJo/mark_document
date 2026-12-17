@@ -45,6 +45,20 @@ flowchart TD
 - Se dispone de una **plantilla del membrete** llamada "sello_proto" que define posición, tipografía y estilo del sello a estampar en la esquina superior derecha.
 - El resultado replica la referencia de Adobe (`example_post.pdf`): la página crece 144 pt (de 792 a 936 pt, Letter) conservando el contenido original anclado arriba, y el sello se superpone en la esquina superior derecha con su marco en la posición medida.
 - Los valores se escriben a 14 pt (N° protocolizado) y 13 pt (N° repertorio y fecha), destacando sobre las etiquetas de 6 pt de la plantilla. La fecha se estampa como `DD-MM-AAAA`.
+- En `sello_proto.pdf` el marco y las etiquetas son una anotación **FreeText**; `show_pdf_page` ignora anotaciones, por lo que el render la "hornea" con `Document.bake()` antes de insertar los valores. Así el sello sale completo (marco + etiquetas + valores).
+
+### Pipeline por referencia
+- Las familias de documentos pueden variar la geometría: `example_pre/post` agrega una banda de 144 pt abajo (contenido anclado arriba), mientras `pre/post_second_document` inserta una banda de 72 pt arriba (contenido desplazado 72 pt) y ubica el sello con 92 pt de margen derecho.
+- `mark_document.pipeline` deriva esos parámetros de un par pre/post de referencia y los aplica a cualquier PDF de la misma familia:
+
+```bash
+PYTHONPATH=src python3 -m mark_document.pipeline \
+  --reference-pre pre.pdf --reference-post post.pdf \
+  --input documento.pdf --output salida.pdf --template sello_proto.pdf \
+  --rep 101041 --proto 199540 --date 14-12-2026
+```
+
+- `--show-profile` imprime la geometría derivada (banda, modo, margen derecho, top y ancho de marco) sin estampar.
 
 ### Tecnologías
 - Python + PyMuPDF (manipulación de PDF), openpyxl (lectura de Excel) y PySide6 (interfaz de escritorio).

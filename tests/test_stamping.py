@@ -98,6 +98,11 @@ def test_reference_mode_reproduces_example_post(tmp_path):
     doc = pymupdf.open(output)
     page = doc[0]
 
+    # The template frame/labels (a FreeText annotation in sello_proto.pdf)
+    # must be part of the stamped page, not only the filled values.
+    assert "PROTOCOLIZADO" in page.get_text()
+    assert "DOCUMENTO" in page.get_text()
+
     # Same final page size as the reference.
     assert round(page.rect.width) == round(post.rect.width)
     assert round(page.rect.height) == round(post.rect.height)

@@ -70,6 +70,10 @@ class MembreteTemplate:
 
     def render(self, values: StampValues, font_scale: float = 1.0) -> bytes:
         doc = pymupdf.open(self.path)
+        # The template's frame and labels live in a FreeText annotation, which
+        # page embedding (show_pdf_page) ignores. Bake it into page content
+        # first, so the values written below end up on top of its white fill.
+        doc.bake()
         page = doc[0]
         words = page.get_text("words")
 

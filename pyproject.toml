@@ -18,6 +18,7 @@ dev = ["pytest>=8.0"]
 
 [project.scripts]
 mark-document = "mark_document.main:main"
+mark-document-pipeline = "mark_document.pipeline:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
