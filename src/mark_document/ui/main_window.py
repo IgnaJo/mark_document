@@ -32,6 +32,7 @@ from ..adapters.manual import build_manual_row
 from ..domain.dates import parse_fecha
 from ..domain.models import Assignment, Issue, RepertorioRow
 from ..domain.rules import validate_row
+from ..pipeline import derive_options
 from ..services.assignment import build_assignments
 from ..services.discovery import assign_rows, group_pdfs_by_folder
 from ..services.stamping import StampOptions, output_path_for
@@ -51,6 +52,7 @@ class MainWindow(QMainWindow):
         self._excel: Optional[ExcelRegistry] = None
         self._worker: Optional[StampWorker] = None
         self._main_dir: Optional[Path] = None
+        self._options: Optional[StampOptions] = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -68,6 +70,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.table, stretch=1)
 
         layout.addLayout(self._build_actions())
+        self._update_profile_label()
 
     # ------------------------------------------------------------------ UI build
     def _build_inputs(self) -> QGroupBox:
@@ -113,6 +116,33 @@ class MainWindow(QMainWindow):
         grid.addWidget(QLabel("Carpeta de salida:"), 3, 0)
         grid.addWidget(self.output_edit, 3, 1)
         grid.addWidget(output_btn, 3, 2)
+
+        self.reference_pre_edit = QLineEdit()
+        self.reference_pre_edit.setToolTip(
+            "Opcional: PDF de entrada del par de referencia (ej. example_pre.pdf)."
+        )
+        pre_btn = QPushButton("Examinar…")
+        pre_btn.clicked.connect(self._browse_reference_pre)
+        self.reference_pre_edit.editingFinished.connect(self._update_profile_label)
+
+        self.reference_post_edit = QLineEdit()
+        self.reference_post_edit.setToolTip(
+            "Opcional: PDF de salida del mismo par (ej. example_post.pdf)."
+        )
+        post_btn = QPushButton("Examinar…")
+        post_btn.clicked.connect(self._browse_reference_post)
+        self.reference_post_edit.editingFinished.connect(self._update_profile_label)
+
+        self.profile_label = QLabel()
+        self.profile_label.setWordWrap(True)
+
+        grid.addWidget(QLabel("Referencia pre:"), 4, 0)
+        grid.addWidget(self.reference_pre_edit, 4, 1)
+        grid.addWidget(pre_btn, 4, 2)
+        grid.addWidget(QLabel("Referencia post:"), 4, 3)
+        grid.addWidget(self.reference_post_edit, 4, 4)
+        grid.addWidget(post_btn, 4, 5)
+        grid.addWidget(self.profile_label, 5, 0, 1, 6)
         return box
 
     def _build_manual_form(self) -> QGroupBox:
@@ -197,6 +227,86 @@ class MainWindow(QMainWindow):
         if path:
             self.output_edit.setText(path)
 
+    def _browse_reference_pre(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Referencia pre", "", "PDF (*.pdf)")
+        if path:
+            self.reference_pre_edit.setText(path)
+            self._update_profile_label()
+
+    def _browse_reference_post(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Referencia post", "", "PDF (*.pdf)")
+        if path:
+            self.reference_post_edit.setText(path)
+            self._update_profile_label()
+
+    # ------------------------------------------------------------ reference profile
+    def _update_profile_label(self) -> None:
+        self._resolve_options(show_errors=False, log=False)
+
+    def _resolve_options(
+        self, show_errors: bool = True, log: bool = False
+    ) -> Optional[StampOptions]:
+        """Return the stamp options for this batch.
+
+        With a complete pre/post reference pair the geometry is derived from it.
+        With no reference at all the fallback "auto" mode is used per page:
+        overlay the stamp when its area is free, otherwise insert a top band.
+        """
+        pre = self.reference_pre_edit.text().strip()
+        post = self.reference_post_edit.text().strip()
+
+        if not pre and not post:
+            options = StampOptions(page_mode="auto")
+            self._options = options
+            self.profile_label.setText(
+                "Sin referencia: autodetección por página (agrega banda sólo si el sello se superpone)."
+            )
+            if log:
+                self._log("Perfil: autodetección por página.")
+            return options
+
+        if not pre or not post:
+            message = "Carga el par de referencia completo (pre y post) o deja ambos vacíos."
+            self._options = None
+            self.profile_label.setText("Referencia incompleta: " + message)
+            if show_errors:
+                QMessageBox.warning(self, "Referencia", message)
+            return None
+
+        try:
+            options = derive_options(Path(pre), Path(post))
+        except Exception as exc:
+            self._options = None
+            self.profile_label.setText("Referencia inválida (revisá el par pre/post).")
+            if show_errors:
+                QMessageBox.warning(
+                    self,
+                    "Referencia",
+                    f"No se pudo derivar el perfil de referencia:\n{exc}",
+                )
+            if log:
+                self._log(f"[error] Referencia: {exc}")
+            return None
+
+        self._options = options
+        summary = self._profile_summary(options)
+        self.profile_label.setText(summary)
+        if log:
+            self._log("Perfil: " + summary)
+        return options
+
+    def _profile_summary(self, options: StampOptions) -> str:
+        margin = (
+            "default"
+            if options.stamp_right_margin is None
+            else f"{options.stamp_right_margin:g}"
+        )
+        return (
+            f"Banda {options.band:g} pt · modo {options.page_mode} · "
+            f"margen derecho {margin} · top {options.stamp_top:g} · "
+            f"marco {options.frame_width:g}"
+        )
+
     # -------------------------------------------------------------- excel load
     def _load_excel(self, path: str) -> None:
         try:
@@ -279,6 +389,9 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Falta", "La plantilla de membrete no existe.")
             return
 
+        if self._resolve_options(log=True) is None:
+            return
+
         try:
             groups = group_pdfs_by_folder(main_dir)
             assign_rows(groups, self.rows)
@@ -323,6 +436,9 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------- apply
     def _apply(self) -> None:
         if not self.assignments or not self._main_dir:
+            return
+        options = self._resolve_options(log=True)
+        if options is None:
             return
         template_text = self.template_edit.text().strip()
         output_text = self.output_edit.text().strip()
@@ -370,7 +486,7 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self._set_busy(True)
 
-        self._worker = StampWorker(jobs, Path(template_text), StampOptions())
+        self._worker = StampWorker(jobs, Path(template_text), options)
         self._worker.item_done.connect(self._on_item_done)
         self._worker.finished.connect(self._on_finished)
         self._worker.start()

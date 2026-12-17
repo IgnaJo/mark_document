@@ -1,6 +1,7 @@
 """Stamping engine: add a top band and draw the membrete stamp."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, List, Optional
@@ -14,7 +15,7 @@ from ..domain.models import Assignment, StampValues
 @dataclass
 class StampOptions:
     band: float = 144.0  # extra height: 144 "reference", 72 top-shifted "extend"
-    page_mode: str = "reference"  # "reference" | "extend" | "keep_a4_scale"
+    page_mode: str = "reference"  # "reference" | "extend" | "auto" | "keep_a4_scale"
     stamp_margin: float = 14.0  # legacy "keep_a4_scale" only
     stamp_height_ratio: float = 0.80  # legacy "keep_a4_scale" only
     stamp_right_margin: Optional[float] = None  # None -> reference default
@@ -27,6 +28,9 @@ class StampOptions:
 _REF_RIGHT_MARGIN = 30.531
 _REF_TOP = 18.888
 _REF_BORDER_W = 169.242
+
+# Minimum gap between the stamp frame and existing content in "auto" mode.
+_AUTO_CLEARANCE = 12.0
 
 
 @dataclass
@@ -65,7 +69,7 @@ def stamp_pdf(
         mode = _mode_scale(options)
         reference_border = None
         reference_scale = 1.0
-        if mode in ("reference", "extend"):
+        if mode in ("reference", "extend", "auto"):
             reference_border = template.border_rect()
             if reference_border is not None and reference_border.width > 0:
                 reference_scale = options.frame_width / reference_border.width
@@ -98,6 +102,28 @@ def stamp_pdf(
                 _place_stamp_frame(
                     new_page, stamp, width, reference_border, reference_scale, options
                 )
+            elif mode == "auto":
+                # Fallback without a reference pair: overlay the stamp when the
+                # target area is free, otherwise open a top band and shift the
+                # page content down just enough to clear the stamp.
+                frame = _frame_rect(width, reference_border, reference_scale, options)
+                top = _top_content_in_rect(page, frame) if frame is not None else None
+                band = 0.0
+                if top is not None:
+                    band = max(
+                        1.0, math.ceil(frame.y1 + _AUTO_CLEARANCE - top)
+                    )
+                new_h = height + band
+                new_page = out.new_page(width=width, height=new_h)
+                new_page.show_pdf_page(
+                    pymupdf.Rect(0, band, width, new_h),
+                    doc,
+                    page.number,
+                    keep_proportion=False,
+                )
+                _place_stamp_frame(
+                    new_page, stamp, width, reference_border, reference_scale, options
+                )
             else:
                 new_page = out.new_page(width=width, height=height)
                 target = pymupdf.Rect(0, options.band, width, height)
@@ -116,9 +142,28 @@ def stamp_pdf(
 
 
 def _mode_scale(options: StampOptions) -> str:
-    if options.page_mode in ("reference", "extend", "keep_a4_scale"):
+    if options.page_mode in ("reference", "extend", "auto", "keep_a4_scale"):
         return options.page_mode
     return "reference"
+
+
+def _frame_rect(
+    page_width: float, border, scale: float, options: StampOptions
+) -> Optional[pymupdf.Rect]:
+    """Target rectangle of the stamp frame in page coordinates."""
+    if border is None:
+        return None
+    right_margin = (
+        options.stamp_right_margin
+        if options.stamp_right_margin is not None
+        else _REF_RIGHT_MARGIN
+    )
+    x1 = page_width - right_margin
+    frame_x0 = x1 - options.frame_width
+    frame_y0 = options.stamp_top
+    return pymupdf.Rect(
+        frame_x0, frame_y0, x1, frame_y0 + border.height * scale
+    )
 
 
 def _place_stamp_frame(
@@ -131,18 +176,57 @@ def _place_stamp_frame(
     sw, sh = stamp_page.rect.width, stamp_page.rect.height
     if sw <= 0 or sh <= 0:
         return
-    right_margin = (
-        options.stamp_right_margin
-        if options.stamp_right_margin is not None
-        else _REF_RIGHT_MARGIN
-    )
-    x1 = page_width - right_margin
-    frame_x0 = x1 - options.frame_width
-    frame_y0 = options.stamp_top
-    x0 = frame_x0 - border.x0 * scale
-    y0 = frame_y0 - border.y0 * scale
+    frame = _frame_rect(page_width, border, scale, options)
+    if frame is None:
+        return
+    x0 = frame.x0 - border.x0 * scale
+    y0 = frame.y0 - border.y0 * scale
     rect = pymupdf.Rect(x0, y0, x0 + sw * scale, y0 + sh * scale)
     page.show_pdf_page(rect, stamp_doc, 0, keep_proportion=False)
+
+
+def _top_content_in_rect(page, rect: pymupdf.Rect) -> Optional[float]:
+    """Top edge of visible page content intersecting ``rect``, if any.
+
+    Text, images and non-background drawings count as content; white fills,
+    white strokes and page-sized background rectangles are ignored so a blank
+    background does not trigger a band.
+    """
+    tops: List[float] = []
+    for word in page.get_text("words"):
+        word_rect = pymupdf.Rect(word[:4])
+        if word_rect.intersects(rect):
+            tops.append(word_rect.y0)
+    for info in page.get_images(full=True):
+        try:
+            rects = page.get_image_rects(info[0])
+        except Exception:  # pragma: no cover - broken image metadata
+            rects = []
+        for image_rect in rects:
+            if image_rect.intersects(rect):
+                tops.append(image_rect.y0)
+    page_area = page.rect.width * page.rect.height
+    for drawing in page.get_drawings():
+        drawing_rect = drawing["rect"]
+        if not drawing_rect.intersects(rect):
+            continue
+        if _is_background_drawing(drawing, page_area):
+            continue
+        tops.append(drawing_rect.y0)
+    return min(tops) if tops else None
+
+
+def _is_background_drawing(drawing, page_area: float) -> bool:
+    fill = drawing.get("fill")
+    color = drawing.get("color")
+    if fill is None and color is None:
+        return True
+    if fill is not None and max(fill) >= 0.99:
+        return True
+    if color is not None and max(color) >= 0.99:
+        return True
+    rect = drawing["rect"]
+    return rect.width * rect.height >= page_area * 0.9
 
 
 def _place_stamp(page, stamp_doc, page_width: float, options: StampOptions) -> None:

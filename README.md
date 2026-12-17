@@ -60,6 +60,11 @@ PYTHONPATH=src python3 -m mark_document.pipeline \
 
 - `--show-profile` imprime la geometría derivada (banda, modo, margen derecho, top y ancho de marco) sin estampar.
 
+### Integración con la UI
+- En la ventana principal, los campos **Referencia pre** y **Referencia post** son opcionales. Con un par completo se deriva el perfil (banda, modo, margen, top, marco) y se muestra debajo; con un solo campo cargado se avisa; con ambos vacíos se usa el fallback.
+- **Fallback sin referencia (modo `auto`, por página):** si el rectángulo del sello está libre (se ignoran fondos y rellenos blancos), se estampa superpuesto sin agrandar la página; si hay contenido, se inserta una banda arriba y se desplaza el contenido, con `banda = ceil(borde_inferior_del_marco + 12 − contenido_más_alto_en_la_zona)`. Con `example_pre` queda 612×792; con `pre_second_document` queda 612×864.
+- El mismo perfil resuelto se registra en el log al previsualizar y se pasa al worker al aplicar.
+
 ### Tecnologías
 - Python + PyMuPDF (manipulación de PDF), openpyxl (lectura de Excel) y PySide6 (interfaz de escritorio).
 - La salida se escribe en una carpeta separada; nunca se sobrescribe el PDF original.
