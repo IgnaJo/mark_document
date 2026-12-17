@@ -16,6 +16,7 @@ Rama: feat/mark-document. Estrategia de entrega: commit por unidad de trabajo. R
 - S9. La salida se escribe en carpeta separada; nunca se sobreescribe el PDF original. Vista previa antes de aplicar.
 - S10. UI de escritorio PySide6 con progreso en segundo plano (no congela la ventana).
 - S11. La salida debe alcanzar un resultado como `example_post.pdf` a partir de `example_pre.pdf`: página 612×936 (alto +144, contenido anclado arriba), marco del sello en la posición medida arriba-derecha, valores a 14 pt (protocolizado) y 13 pt (repertorio/fecha) y fecha `DD-MM-YYYY`.
+- S12. Pipeline por referencia: derivar la geometría de un par pre/post (modo, banda, margen derecho, top, ancho de marco) y reproducir `post_second_document.pdf` desde `pre_second_document.pdf` (página 612×864, banda 72 arriba con contenido desplazado, marco en 350.7..519.96). El sello debe incluir marco y etiquetas (anotación FreeText horneada).
 
 Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO`, `PROTO FIN`, `FECHA REP.`, `NOTARIO`.
 
@@ -29,6 +30,7 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - T6. UI PySide6 con worker en hilo. — done — 8704120
 - T7. Tests, README y suite verde. — done — 8704120
 - T8. Modo `reference` que reproduce `example_post.pdf` (alto +144, contenido arriba, sello medido, valores 14/13 pt, fecha `DD-MM-YYYY`) + test de paridad. — done — 54901cd
+- T9. Pipeline por referencia (`mark_document.pipeline`) + `extend` con marco medido + bake de la anotación de la plantilla + tests de paridad del segundo documento. — done — d025ce0
 
 ## Log
 
@@ -45,3 +47,9 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - L11 (usuario): "ahora lo agregué" — agrega `example_pre.pdf` (612×792, sin sello). Análisis: `example_post.pdf` es 612×936; las 37 líneas de texto comunes tienen posiciones idénticas (0 diffs) ⇒ el contenido no se desplaza, el alto extra (+144) va abajo y el sello se superpone arriba-derecha.
 - L12 (decisión): modo `reference` por defecto. Marco del sello objetivo `Rect(412.21, 18.88, 581.47, 71.21)`; valores: protocolizado 14 pt en (493.3, 34.2), repertorio+fecha 13 pt en (434.7, 50.0). Anclas en coordenadas de plantilla derivadas de la referencia: protocolizado (89.25, 22.90), rep (34.23, 38.63), fecha (102.73, 38.63). Fecha `DD-MM-YYYY`.
 - L13 (verificación): estampando `example_pre` con 100128/195477/10-12-2026 se obtiene 612×936, encabezado en y=85.7, valores a ≤1 pt de `example_post` en x y ≤2.2 pt en y, marco en (404.0, 11.3, 588.5). Diff medio de píxeles en la zona del sello: 15.4 (variación de fuente). `python3 -m pytest -q` → 21 passed.
+
+- L14 (usuario): "aun no, ahora agregué un segundo documento ubicado en assets (pre/post_second_document), genera un pipeline para realizar la misma operación".
+- L15 (análisis): `pre_second_document` 612×792 → `post_second_document` 612×864 (+72). Contenido desplazado (0,+72) (banda arriba). Misma plantilla `sello_proto` trasladada; marco 350.7..519.96 (margen derecho 92.04), top 18.88. El pre tiene "N° OP." arriba-derecha, por eso la banda.
+- L16 (bug hallado y corregido): el marco y las etiquetas de `sello_proto.pdf` son una anotación FreeText; `show_pdf_page` la ignora, así que los sellos previos no tenían marco/etiquetas. Se corrige con `Document.bake()` antes de insertar valores.
+- L17 (decisión): `StampOptions` gana `stamp_right_margin`, `stamp_top`, `frame_width`; `extend` usa el marco medido. `pipeline.derive_options(pre, post)` mide banda, desplazamiento y marco; `stamp_from_reference(...)` aplica; CLI `--show-profile`.
+- L18 (verificación): pytest → 25 passed. CLI genera `/tmp/cli_second.pdf`. Píxeles oscuros del sello: doc1 4859(ref)/4881(mío), doc2 4822/4861; etiquetas presentes; diff medio 16.5/21.7.
