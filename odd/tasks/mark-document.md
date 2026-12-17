@@ -19,6 +19,7 @@ Rama: feat/mark-document. Estrategia de entrega: commit por unidad de trabajo. R
 - S12. Pipeline por referencia: derivar la geometría de un par pre/post (modo, banda, margen derecho, top, ancho de marco) y reproducir `post_second_document.pdf` desde `pre_second_document.pdf` (página 612×864, banda 72 arriba con contenido desplazado, marco en 350.7..519.96). El sello debe incluir marco y etiquetas (anotación FreeText horneada).
 - S13. Fallback sin par de referencia en la UI: modo `auto` por página; si el rectángulo del sello está libre (ignorando fondos/rellenos blancos) estampa sin agrandar la página; si hay contenido inserta banda superior mínima (`ceil(borde_inferior + 12 − contenido_más_alto)`). La UI muestra el perfil derivado o el modo autodetección.
 - S14. Simplificación de UI: tabla con los datos crudos del Excel/manuales; membrete fijo sin selector; salida en subcarpeta `_estampados` del directorio principal (misma estructura, sin sobrescribir originales); selector de espacio con `Agregar espacio superior` (auto) y `Sin agregado` (overlay). `Cargar / Previsualizar` descubre/empareja/asigna PDFs y llena la tabla de asignación; no carga el Excel.
+- S15. Emparejamiento por posición: carpetas `P1`, `P2`, ... se asocian a la primera, segunda, ... fila del Excel cargado; si el nombre incluye `N° REP.` se mantiene el emparejamiento por número.
 
 Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO`, `PROTO FIN`, `FECHA REP.`, `NOTARIO`.
 
@@ -36,6 +37,7 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - T10. Integración UI: campos Referencia pre/post opcionales, resumen de perfil, resolvedor de opciones en preview/apply, modo `auto` por página + tests de autofit y UI. — done — 3f3ade4
 - T11. Tolerancia de entrada real: alias de encabezado `N RE` y fechas con punto (`10 diciembre. 2026`); rango `30 al 03 ...` no se toma como fecha; aviso en UI ante hoja inválida + tests. — done — d394cc4
 - T12. Simplificación de UI (tabla Excel, plantilla fija, sin carpeta de salida ni referencias, selector auto/overlay, salida `_estampados` excluida del descubrimiento) + tests. — done — 0944a10
+- T13. Emparejamiento posicional `P<n>` + test. — done — e5ee8c1
 
 ## Log
 
@@ -66,3 +68,5 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - L23 (usuario): pidió tabla de datos del Excel, quitar examinar de plantilla (fija), quitar carpeta de salida (estampa en subcarpeta del directorio principal), quitar referencias pre/post y reemplazar por select `Agregar espacio superior` / `Sin agregado`; preguntó qué hace `Cargar / Previsualizar` (descubre PDFs, empareja repertorios, asigna protocolizados y habilita apply; el Excel ya se carga al elegir archivo/hoja).
 - L24 (decisión): la salida va a `_estampados` dentro del directorio principal, preservando la estructura; se excluye del descubrimiento para no reprocesar salidas en una segunda corrida. `Agregar espacio superior` = modo `auto`; `Sin agregado` = modo `overlay` nuevo (alterna sin cambiar altura).
 - L25 (verificación): pytest → 38 passed; smoke offscreen de la nueva UI; tabla de datos 8 columnas; sin campos de plantilla/salida/referencias.
+- L26 (usuario): preguntó por qué aparecía "sin repertorio coincidentes" con carpetas `P1`..`P13`. Diagnóstico: `match_repertorio` sólo buscaba el `N° REP.` literal en el nombre de carpeta. El usuario confirmó: P1 = primer repertorio, P2 = segundo, etc. Se agrega fallback posicional `P<n>`.
+- L27 (verificación): con `test procesar` y `Indice_proto.xlsx`, 13 carpetas emparejadas (P1→100128 ... P13→100140), 1227 PDFs sin repertorio asignado = 0, errores = 0; issue de datos: repertorio 100139 declara rango 196472-196671 (200) pero `N DOCS`=100, por eso faltan 100 PDFs. pytest → 39 passed.
