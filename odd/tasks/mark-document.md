@@ -17,9 +17,10 @@ Rama: feat/mark-document. Estrategia de entrega: commit por unidad de trabajo. R
 - S10. UI de escritorio PySide6 con progreso en segundo plano (no congela la ventana).
 - S11. La salida debe alcanzar un resultado como `example_post.pdf` a partir de `example_pre.pdf`: página 612×936 (alto +144, contenido anclado arriba), marco del sello en la posición medida arriba-derecha, valores a 14 pt (protocolizado) y 13 pt (repertorio/fecha) y fecha `DD-MM-YYYY`.
 - S12. Pipeline por referencia: derivar la geometría de un par pre/post (modo, banda, margen derecho, top, ancho de marco) y reproducir `post_second_document.pdf` desde `pre_second_document.pdf` (página 612×864, banda 72 arriba con contenido desplazado, marco en 350.7..519.96). El sello debe incluir marco y etiquetas (anotación FreeText horneada).
-- S13. Fallback sin par de referencia en la UI: modo `auto` por página; si el rectángulo del sello está libre (ignorando fondos/rellenos blancos) estampa sin agrandar la página; si hay contenido inserta banda superior mínima (`ceil(borde_inferior + 12 − contenido_más_alto)`). La UI muestra el perfil derivado o el modo autodetección.
+- S13. `Agregar espacio superior` (modo `auto`) siempre agrega espacio en la primera página según los ejemplos pre/post de `assets`: área del sello libre ⇒ +144 pt abajo con contenido anclado arriba (`example_post.pdf`); área ocupada ⇒ banda arriba de al menos 72 pt con contenido desplazado (`post_second_document.pdf`), marco a 92.04 pt del borde derecho.
 - S14. Simplificación de UI: tabla con los datos crudos del Excel/manuales; membrete fijo sin selector; salida en subcarpeta `_estampados` del directorio principal (misma estructura, sin sobrescribir originales); selector de espacio con `Agregar espacio superior` (auto) y `Sin agregado` (overlay). `Cargar / Previsualizar` descubre/empareja/asigna PDFs y llena la tabla de asignación; no carga el Excel.
 - S15. Emparejamiento por posición: carpetas `P1`, `P2`, ... se asocian a la primera, segunda, ... fila del Excel cargado; si el nombre incluye `N° REP.` se mantiene el emparejamiento por número.
+- S16. El sello se estampa solo en la primera página del PDF; las páginas restantes se copian sin cambios (tamaño original, sin sello).
 
 Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO`, `PROTO FIN`, `FECHA REP.`, `NOTARIO`.
 
@@ -38,6 +39,7 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - T11. Tolerancia de entrada real: alias de encabezado `N RE` y fechas con punto (`10 diciembre. 2026`); rango `30 al 03 ...` no se toma como fecha; aviso en UI ante hoja inválida + tests. — done — d394cc4
 - T12. Simplificación de UI (tabla Excel, plantilla fija, sin carpeta de salida ni referencias, selector auto/overlay, salida `_estampados` excluida del descubrimiento) + tests. — done — 0944a10
 - T13. Emparejamiento posicional `P<n>` + test. — done — e5ee8c1
+- T14. Sello solo en la primera página + `auto` siempre agrega espacio según los pares pre/post + tests. — done — f19fadc
 
 ## Log
 
@@ -70,3 +72,5 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - L25 (verificación): pytest → 38 passed; smoke offscreen de la nueva UI; tabla de datos 8 columnas; sin campos de plantilla/salida/referencias.
 - L26 (usuario): preguntó por qué aparecía "sin repertorio coincidentes" con carpetas `P1`..`P13`. Diagnóstico: `match_repertorio` sólo buscaba el `N° REP.` literal en el nombre de carpeta. El usuario confirmó: P1 = primer repertorio, P2 = segundo, etc. Se agrega fallback posicional `P<n>`.
 - L27 (verificación): con `test procesar` y `Indice_proto.xlsx`, 13 carpetas emparejadas (P1→100128 ... P13→100140), 1227 PDFs sin repertorio asignado = 0, errores = 0; issue de datos: repertorio 100139 declara rango 196472-196671 (200) pero `N DOCS`=100, por eso faltan 100 PDFs. pytest → 39 passed.
+- L28 (usuario): "la app funciona, pero algunas correcciones: el sello solo va en la primera página, además recuerda que el primer pipeline contemplabla estampar y agregar espacio, revisa los ejemplo de pre y post procesado correspondiente en assets"
+- L29 (verificación): pytest → 39 passed. PDF real de P1 (14 páginas, 100036576.pdf) con modo `auto`: página 1 → 612×936 con sello en la geometría de `example_post`; páginas 2–14 → 612×792 sin sello. `pre_second_document` con `auto` → 612×864, contenido desplazado 72 y marco con margen derecho 92.04 como `post_second_document`.
