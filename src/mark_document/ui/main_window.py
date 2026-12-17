@@ -105,8 +105,9 @@ class MainWindow(QMainWindow):
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Agregar espacio superior", "Sin agregado"])
         self.mode_combo.setToolTip(
-            "Agregar espacio superior inserta una banda arriba cuando el sello "
-            "se superpone al contenido; Sin agregado estampa sobre la página original."
+            "Agregar espacio superior reserva el espacio de los ejemplos pre/post "
+            "antes de estampar (solo primera página); Sin agregado estampa sobre "
+            "la página original."
         )
 
         grid.addWidget(QLabel("Excel (.xlsx):"), 0, 0)

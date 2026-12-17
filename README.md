@@ -64,8 +64,9 @@ PYTHONPATH=src python3 -m mark_document.pipeline \
 ### Interfaz de escritorio
 - La ventana muestra dos tablas: **Datos cargados del Excel / manuales** (filas crudas del registro: `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO`, `PROTO FIN`, `FECHA REP.`, `NOTARIO`) y **Asignación de PDFs** (carpeta, archivo, repertorio, protocolizado, fecha y estado).
 - El membrete es fijo (`sello_proto.pdf`); no se puede cambiar desde la UI.
+- El sello se estampa **solo en la primera página**; el resto de las páginas se conserva intacto (mismo tamaño, sin sello).
 - El selector **Espacio** tiene dos opciones:
-  - `Agregar espacio superior`: modo `auto` por página; si el rectángulo del sello está libre (se ignoran fondos y rellenos blancos), se estampa sin agrandar; si hay contenido, se inserta una banda arriba con `banda = ceil(borde_inferior_del_marco + 12 − contenido_más_alto_en_la_zona)` y se desplaza el contenido.
+  - `Agregar espacio superior`: siempre reserva espacio como en los pares pre/post de `assets`. Si el área del sello está libre (se ignoran fondos y rellenos blancos), agrega 144 pt abajo con el contenido anclado arriba (como `example_pre.pdf` → `example_post.pdf`); si hay contenido, inserta una banda arriba de al menos 72 pt y desplaza el contenido (como `pre_second_document.pdf` → `post_second_document.pdf`).
   - `Sin agregado`: modo `overlay`; se estampa sobre la página original, sin cambiar su altura ni desplazar el contenido.
 - **Cargar / Previsualizar** no carga el Excel (eso pasa al elegir archivo y hoja): descubre los PDFs del directorio (excluyendo la carpeta de salida), empareja carpetas con repertorios, asigna protocolizados, llena la tabla de asignación y habilita **Aplicar estampado**.
 - La salida se escribe en `_estampados`, subcarpeta del directorio principal, con la misma estructura de subcarpetas; los PDF originales nunca se sobrescriben.

@@ -22,7 +22,18 @@ def _word_y(page, text):
     return hits[0][1]
 
 
-def test_auto_keeps_height_when_stamp_area_is_free(tmp_path):
+def _heading_y(page):
+    for block in page.get_text("dict")["blocks"]:
+        if block.get("type") != 0:
+            continue
+        for line in block["lines"]:
+            text = "".join(span["text"] for span in line["spans"])
+            if "CONTRATO DE CRÉDITO" in text:
+                return line["bbox"][1]
+    return None
+
+
+def test_auto_adds_reference_space_when_area_is_free(tmp_path):
     out = tmp_path / "free.pdf"
     result = stamp_pdf(
         ASSETS / "example_pre.pdf",
@@ -32,10 +43,11 @@ def test_auto_keeps_height_when_stamp_area_is_free(tmp_path):
         StampOptions(page_mode="auto"),
     )
     assert result.ok, result.error
+    pre = pymupdf.open(ASSETS / "example_pre.pdf")[0]
     page = pymupdf.open(out)[0]
-    # The page has a white full-page background only; it must not count as
-    # occupied content, so the page keeps its original height.
-    assert round(page.rect.height) == 792
+    # A free stamp area still gets the 144pt reference space, like example_post.
+    assert round(page.rect.height) == 936
+    assert abs(_heading_y(page) - _heading_y(pre)) < 0.5
     assert "PROTOCOLIZADO" in page.get_text()
     assert "199540" in page.get_text()
 
@@ -53,11 +65,17 @@ def test_auto_adds_top_band_when_area_is_occupied(tmp_path):
     )
     assert result.ok, result.error
     page = pymupdf.open(out)[0]
-    # Band = ceil(frame_bottom + 12 - topmost_content_y) = ceil(71.205 + 12 - 12).
+    # Same as post_second_document: +72 top band, stamp 92.04 from the right.
     assert round(page.rect.height) == 864
     assert round(_word_y(page, "CONTRATO") - source_y) == 72
     assert "PROTOCOLIZADO" in page.get_text()
     assert "101041" in page.get_text()
+    stamp = [x for x in page.get_xobjects() if 150 < (x[3][2] - x[3][0]) < 220]
+    assert stamp
+    x0, _, x1, y1_pdf = stamp[0][3]
+    top = page.rect.height - y1_pdf
+    assert abs(x0 - 342.51) < 1.5
+    assert abs(top - 11.33) < 1.5
 
 
 def test_overlay_keeps_height_even_with_content(tmp_path):
@@ -78,14 +96,14 @@ def test_overlay_keeps_height_even_with_content(tmp_path):
     assert "PROTOCOLIZADO" in page.get_text()
 
 
-def test_auto_decides_per_page(tmp_path):
+def test_auto_stamps_only_first_page_and_keeps_rest(tmp_path):
     source = tmp_path / "two_pages.pdf"
     doc = pymupdf.open()
-    free = doc.new_page(width=612, height=792)
-    free.insert_text((72, 120), "pagina libre")
-    occupied = doc.new_page(width=612, height=792)
-    occupied.insert_text((450, 20), "ocupa")
-    occupied_y = [w for w in occupied.get_text("words") if w[4] == "ocupa"][0][1]
+    first = doc.new_page(width=612, height=792)
+    first.insert_text((72, 120), "pagina libre")
+    second = doc.new_page(width=612, height=792)
+    second.insert_text((450, 20), "ocupa")
+    second_y = [w for w in second.get_text("words") if w[4] == "ocupa"][0][1]
     doc.save(source)
     doc.close()
 
@@ -100,7 +118,10 @@ def test_auto_decides_per_page(tmp_path):
     assert result.ok, result.error
     result_doc = pymupdf.open(out)
     assert result_doc.page_count == 2
-    assert round(result_doc[0].rect.height) == 792
-    band = round(result_doc[1].rect.height) - 792
-    assert band > 0
-    assert abs((_word_y(result_doc[1], "ocupa") - occupied_y) - band) < 0.01
+    # First page: reference space (+144) and stamp.
+    assert round(result_doc[0].rect.height) == 792 + 144
+    assert "PROTOCOLIZADO" in result_doc[0].get_text()
+    # Second page: untouched, original size, no stamp.
+    assert round(result_doc[1].rect.height) == 792
+    assert abs(_word_y(result_doc[1], "ocupa") - second_y) < 0.01
+    assert "PROTOCOLIZADO" not in result_doc[1].get_text()

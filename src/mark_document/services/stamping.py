@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Iterable, List, Optional
 
@@ -31,6 +31,19 @@ _REF_BORDER_W = 169.242
 
 # Minimum gap between the stamp frame and existing content in "auto" mode.
 _AUTO_CLEARANCE = 12.0
+
+# Built-in "Agregar espacio superior" profiles measured from the reference
+# pairs in ``assets``:
+# - example_pre -> example_post: the stamp area is free, so the page grows
+#   144 pt below while the source content stays anchored at the top; the
+#   stamp sits 30.531 pt from the right edge.
+# - pre_second_document -> post_second_document: the stamp area is occupied,
+#   so a 72 pt band is inserted at the top (content shifts down) and the
+#   stamp sits 92.04 pt from the right edge.
+_FREE_SPACE_BAND = 144.0
+_FREE_SPACE_RIGHT_MARGIN = 30.531
+_OCCUPIED_SPACE_BAND = 72.0
+_OCCUPIED_SPACE_RIGHT_MARGIN = 92.04
 
 
 @dataclass
@@ -81,7 +94,8 @@ def stamp_pdf(
         stamp = pymupdf.open("pdf", template_bytes)
         out = pymupdf.open()
 
-        for page in doc:
+        if doc.page_count > 0:
+            page = doc[0]
             width = page.rect.width
             height = page.rect.height
             if mode == "reference":
@@ -103,27 +117,62 @@ def stamp_pdf(
                     new_page, stamp, width, reference_border, reference_scale, options
                 )
             elif mode == "auto":
-                # Fallback without a reference pair: overlay the stamp when the
-                # target area is free, otherwise open a top band and shift the
-                # page content down just enough to clear the stamp.
+                # "Agregar espacio superior": always reserve room using the
+                # reference profiles from assets instead of overlaying in place.
                 frame = _frame_rect(width, reference_border, reference_scale, options)
                 top = _top_content_in_rect(page, frame) if frame is not None else None
-                band = 0.0
-                if top is not None:
-                    band = max(
-                        1.0, math.ceil(frame.y1 + _AUTO_CLEARANCE - top)
+                if top is None:
+                    # Free stamp area: reproduce example_post (extra space
+                    # below, source content anchored at the top).
+                    band = _FREE_SPACE_BAND
+                    new_page = out.new_page(width=width, height=height + band)
+                    new_page.show_pdf_page(
+                        pymupdf.Rect(0, 0, width, height),
+                        doc,
+                        page.number,
+                        keep_proportion=False,
                     )
-                new_h = height + band
-                new_page = out.new_page(width=width, height=new_h)
-                new_page.show_pdf_page(
-                    pymupdf.Rect(0, band, width, new_h),
-                    doc,
-                    page.number,
-                    keep_proportion=False,
-                )
-                _place_stamp_frame(
-                    new_page, stamp, width, reference_border, reference_scale, options
-                )
+                    _place_stamp_frame(
+                        new_page,
+                        stamp,
+                        width,
+                        reference_border,
+                        reference_scale,
+                        _auto_options(options, _FREE_SPACE_RIGHT_MARGIN),
+                    )
+                else:
+                    # Occupied stamp area: reproduce post_second_document (top
+                    # band of at least 72 pt, content shifted down).
+                    occupied = _auto_options(options, _OCCUPIED_SPACE_RIGHT_MARGIN)
+                    frame = _frame_rect(
+                        width, reference_border, reference_scale, occupied
+                    )
+                    top = (
+                        _top_content_in_rect(page, frame)
+                        if frame is not None
+                        else None
+                    )
+                    minimal = (
+                        math.ceil(frame.y1 + _AUTO_CLEARANCE - top)
+                        if frame is not None and top is not None
+                        else 1.0
+                    )
+                    band = max(_OCCUPIED_SPACE_BAND, max(1.0, minimal))
+                    new_page = out.new_page(width=width, height=height + band)
+                    new_page.show_pdf_page(
+                        pymupdf.Rect(0, band, width, height + band),
+                        doc,
+                        page.number,
+                        keep_proportion=False,
+                    )
+                    _place_stamp_frame(
+                        new_page,
+                        stamp,
+                        width,
+                        reference_border,
+                        reference_scale,
+                        occupied,
+                    )
             elif mode == "overlay":
                 # "Sin agregado": keep the original page size and overlay the
                 # stamp at the top-right, even if content is already there.
@@ -142,6 +191,11 @@ def stamp_pdf(
                 target = pymupdf.Rect(0, options.band, width, height)
                 new_page.show_pdf_page(target, doc, page.number, keep_proportion=True)
                 _place_stamp(new_page, stamp, width, options)
+
+            # Only the first page carries the stamp and its extra space; the
+            # remaining pages are copied unchanged.
+            if doc.page_count > 1:
+                out.insert_pdf(doc, from_page=1, to_page=doc.page_count - 1)
 
         output.parent.mkdir(parents=True, exist_ok=True)
         out.save(output, garbage=4, deflate=True)
@@ -164,6 +218,13 @@ def _mode_scale(options: StampOptions) -> str:
     ):
         return options.page_mode
     return "reference"
+
+
+def _auto_options(options: StampOptions, right_margin: float) -> StampOptions:
+    """Fill the mode's built-in right margin unless the caller set one."""
+    if options.stamp_right_margin is not None:
+        return options
+    return replace(options, stamp_right_margin=right_margin)
 
 
 def _frame_rect(

@@ -53,6 +53,11 @@ def test_stamp_pdf_extends_page_and_keeps_source(tmp_path):
     assert out_doc.page_count == 2
     assert round(out_doc[0].rect.height) == 842 + 72
     assert round(out_doc[0].rect.width) == 595
+    assert "PROTOCOLIZADO" in out_doc[0].get_text()
+    # Only the first page is stamped; the rest keep their original size.
+    assert round(out_doc[1].rect.height) == 842
+    assert round(out_doc[1].rect.width) == 595
+    assert "PROTOCOLIZADO" not in out_doc[1].get_text()
     out_doc.close()
 
 
