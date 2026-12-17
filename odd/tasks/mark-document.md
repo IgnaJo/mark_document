@@ -33,6 +33,7 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - T8. Modo `reference` que reproduce `example_post.pdf` (alto +144, contenido arriba, sello medido, valores 14/13 pt, fecha `DD-MM-YYYY`) + test de paridad. — done — 54901cd
 - T9. Pipeline por referencia (`mark_document.pipeline`) + `extend` con marco medido + bake de la anotación de la plantilla + tests de paridad del segundo documento. — done — d025ce0
 - T10. Integración UI: campos Referencia pre/post opcionales, resumen de perfil, resolvedor de opciones en preview/apply, modo `auto` por página + tests de autofit y UI. — done — 3f3ade4
+- T11. Tolerancia de entrada real: alias de encabezado `N RE` y fechas con punto (`10 diciembre. 2026`); rango `30 al 03 ...` no se toma como fecha; aviso en UI ante hoja inválida + tests. — done — d394cc4
 
 ## Log
 
@@ -59,3 +60,4 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - L19 (usuario): "que se integre con la UI".
 - L20 (usuario): aclaración sobre autodetección → "mejor mantener como solo fallback": con par de referencia se deriva la geometría; sin par, la UI usa modo `auto` por página.
 - L21 (verificación): `auto` sobre `example_pre` → 612×792 (fondo blanco ignorado); sobre `pre_second_document` → 612×864, contenido desplazado 72; decisión por página en doc sintético. pytest → 33 passed (incluye tests offscreen de UI para auto, par example, par second, par incompleto e inválido).
+- L22 (usuario): agregó `Indice_proto.xlsx` en assets y la UI reportó encabezados no coincidentes. Diagnóstico: encabezado `N RE` fuera de alias y fechas con punto (`10 diciembre. 2026`) no parseadas. Corregido en `excel.py` y `dates.py`; el archivo real lee 13 repertorios. pytest → 36 passed.
