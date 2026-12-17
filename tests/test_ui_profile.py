@@ -2,16 +2,17 @@ import os
 from pathlib import Path
 
 import pytest
+from openpyxl import Workbook
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from mark_document.adapters.excel import ExcelRegistry  # noqa: E402
 from mark_document.ui.main_window import MainWindow  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "src" / "mark_document" / "assets"
 
 
 @pytest.fixture(scope="module")
@@ -27,49 +28,87 @@ def window(app):
     win.close()
 
 
-def _set_pair(window, pre: str, post: str) -> None:
-    window.reference_pre_edit.setText(str(pre))
-    window.reference_post_edit.setText(str(post))
-
-
-def test_default_profile_is_auto(window):
-    options = window._resolve_options(show_errors=False)
-    assert options is not None
-    assert options.page_mode == "auto"
-    assert "autodetección" in window.profile_label.text()
-
-
-def test_reference_pair_first_family(window):
-    _set_pair(window, ASSETS / "example_pre.pdf", ASSETS / "example_post.pdf")
-    options = window._resolve_options(show_errors=False)
-    assert options is not None
-    assert options.page_mode == "reference"
-    assert round(options.band) == 144
-    assert "144" in window.profile_label.text()
-    assert "reference" in window.profile_label.text()
-
-
-def test_reference_pair_second_family(window):
-    _set_pair(
-        window,
-        ASSETS / "pre_second_document.pdf",
-        ASSETS / "post_second_document.pdf",
+def _registry_file(path: Path) -> Path:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Hoja"
+    ws.append(
+        ["FECHA OP", "N DOCS", "OT", "N RE", "N PROTO", "PROTO FIN", "FECHA REP", "NOTARIO"]
     )
-    options = window._resolve_options(show_errors=False)
-    assert options is not None
-    assert options.page_mode == "extend"
-    assert round(options.band) == 72
-    assert abs(options.stamp_right_margin - 92.041) < 0.01
-    assert "extend" in window.profile_label.text()
+    ws.append(
+        [
+            "07 diciembre, 2026",
+            2,
+            "772209",
+            "100128",
+            195472,
+            195473,
+            "10 diciembre, 2026",
+            "Notario 1",
+        ]
+    )
+    wb.save(path)
+    return path
 
 
-def test_incomplete_pair_returns_none(window):
-    _set_pair(window, ASSETS / "example_pre.pdf", "")
-    assert window._resolve_options(show_errors=False) is None
-    assert "incompleta" in window.profile_label.text().lower()
+def test_mode_select_maps_to_options(window):
+    window.mode_combo.setCurrentIndex(0)
+    assert window._stamp_options().page_mode == "auto"
+    window.mode_combo.setCurrentIndex(1)
+    assert window._stamp_options().page_mode == "overlay"
 
 
-def test_invalid_pair_returns_none(window):
-    _set_pair(window, ASSETS / "example_pre.pdf", ASSETS / "example_pre.pdf")
-    assert window._resolve_options(show_errors=False) is None
-    assert "inválida" in window.profile_label.text().lower()
+def test_output_dir_is_inside_main_dir(window):
+    window.main_dir_edit.setText("/tmp/principal")
+    assert window._output_dir() == Path("/tmp/principal/_estampados")
+
+
+def test_removed_controls_are_absent(window):
+    for name in (
+        "template_edit",
+        "output_edit",
+        "reference_pre_edit",
+        "reference_post_edit",
+        "profile_label",
+        "overwrite_check",
+    ):
+        assert not hasattr(window, name)
+
+
+def test_source_table_shows_loaded_excel_rows(window, tmp_path):
+    path = _registry_file(tmp_path / "indice.xlsx")
+    window._excel = ExcelRegistry(path)
+    window._reload_excel_rows("Hoja")
+
+    assert window.source_table.rowCount() == 1
+    assert [window.source_table.item(0, col).text() for col in range(8)] == [
+        "07/12/2026",
+        "2",
+        "772209",
+        "100128",
+        "195472",
+        "195473",
+        "10/12/2026",
+        "Notario 1",
+    ]
+
+
+def test_preview_assigns_pdfs_and_ignores_output_folder(window, tmp_path):
+    main_dir = tmp_path / "principal"
+    folder = main_dir / "Nº Repertorio 100128 - Protocolizados 195472 - 195473"
+    folder.mkdir(parents=True)
+    (folder / "a.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+
+    output = main_dir / "_estampados"
+    output.mkdir()
+    (output / "a_estampado.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+
+    path = _registry_file(tmp_path / "indice.xlsx")
+    window._excel = ExcelRegistry(path)
+    window._reload_excel_rows("Hoja")
+    window.main_dir_edit.setText(str(main_dir))
+    window._preview()
+
+    assert window.table.rowCount() == 1
+    assert window.table.item(0, 1).text() == "a.pdf"
+    assert "Salida:" in window.log.toPlainText()

@@ -32,13 +32,26 @@ from ..adapters.manual import build_manual_row
 from ..domain.dates import parse_fecha
 from ..domain.models import Assignment, Issue, RepertorioRow
 from ..domain.rules import validate_row
-from ..pipeline import derive_options
 from ..services.assignment import build_assignments
 from ..services.discovery import assign_rows, group_pdfs_by_folder
 from ..services.stamping import StampOptions, output_path_for
 from .workers import StampWorker
 
 COLUMNS = ["Carpeta", "Archivo", "N° REP.", "Protocolizado", "Fecha Rep.", "Estado"]
+SOURCE_COLUMNS = [
+    "Fecha OP",
+    "N° Docs",
+    "OT",
+    "N° REP.",
+    "N°PROTO",
+    "PROTO FIN",
+    "Fecha Rep.",
+    "Notario",
+]
+OUTPUT_FOLDER = "_estampados"
+DEFAULT_TEMPLATE = Path(__file__).resolve().parents[3] / "sello_proto.pdf"
+if not DEFAULT_TEMPLATE.exists():  # pragma: no cover - installed-package fallback
+    DEFAULT_TEMPLATE = Path.cwd() / "sello_proto.pdf"
 
 
 class MainWindow(QMainWindow):
@@ -52,7 +65,6 @@ class MainWindow(QMainWindow):
         self._excel: Optional[ExcelRegistry] = None
         self._worker: Optional[StampWorker] = None
         self._main_dir: Optional[Path] = None
-        self._options: Optional[StampOptions] = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -60,6 +72,7 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(self._build_inputs())
         layout.addWidget(self._build_manual_form())
+        layout.addWidget(self._build_source_table())
 
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(COLUMNS)
@@ -70,7 +83,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.table, stretch=1)
 
         layout.addLayout(self._build_actions())
-        self._update_profile_label()
 
     # ------------------------------------------------------------------ UI build
     def _build_inputs(self) -> QGroupBox:
@@ -90,13 +102,12 @@ class MainWindow(QMainWindow):
         main_btn = QPushButton("Examinar…")
         main_btn.clicked.connect(self._browse_main_dir)
 
-        self.template_edit = QLineEdit(self._default_template())
-        template_btn = QPushButton("Examinar…")
-        template_btn.clicked.connect(self._browse_template)
-
-        self.output_edit = QLineEdit()
-        output_btn = QPushButton("Examinar…")
-        output_btn.clicked.connect(self._browse_output)
+        self.mode_combo = QComboBox()
+        self.mode_combo.addItems(["Agregar espacio superior", "Sin agregado"])
+        self.mode_combo.setToolTip(
+            "Agregar espacio superior inserta una banda arriba cuando el sello "
+            "se superpone al contenido; Sin agregado estampa sobre la página original."
+        )
 
         grid.addWidget(QLabel("Excel (.xlsx):"), 0, 0)
         grid.addWidget(self.excel_edit, 0, 1)
@@ -109,40 +120,8 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.main_dir_edit, 1, 1)
         grid.addWidget(main_btn, 1, 2)
 
-        grid.addWidget(QLabel("Plantilla membrete:"), 2, 0)
-        grid.addWidget(self.template_edit, 2, 1)
-        grid.addWidget(template_btn, 2, 2)
-
-        grid.addWidget(QLabel("Carpeta de salida:"), 3, 0)
-        grid.addWidget(self.output_edit, 3, 1)
-        grid.addWidget(output_btn, 3, 2)
-
-        self.reference_pre_edit = QLineEdit()
-        self.reference_pre_edit.setToolTip(
-            "Opcional: PDF de entrada del par de referencia (ej. example_pre.pdf)."
-        )
-        pre_btn = QPushButton("Examinar…")
-        pre_btn.clicked.connect(self._browse_reference_pre)
-        self.reference_pre_edit.editingFinished.connect(self._update_profile_label)
-
-        self.reference_post_edit = QLineEdit()
-        self.reference_post_edit.setToolTip(
-            "Opcional: PDF de salida del mismo par (ej. example_post.pdf)."
-        )
-        post_btn = QPushButton("Examinar…")
-        post_btn.clicked.connect(self._browse_reference_post)
-        self.reference_post_edit.editingFinished.connect(self._update_profile_label)
-
-        self.profile_label = QLabel()
-        self.profile_label.setWordWrap(True)
-
-        grid.addWidget(QLabel("Referencia pre:"), 4, 0)
-        grid.addWidget(self.reference_pre_edit, 4, 1)
-        grid.addWidget(pre_btn, 4, 2)
-        grid.addWidget(QLabel("Referencia post:"), 4, 3)
-        grid.addWidget(self.reference_post_edit, 4, 4)
-        grid.addWidget(post_btn, 4, 5)
-        grid.addWidget(self.profile_label, 5, 0, 1, 6)
+        grid.addWidget(QLabel("Espacio:"), 2, 0)
+        grid.addWidget(self.mode_combo, 2, 1)
         return box
 
     def _build_manual_form(self) -> QGroupBox:
@@ -176,6 +155,16 @@ class MainWindow(QMainWindow):
         self.manual_box.setVisible(False)
         return self.manual_box
 
+    def _build_source_table(self) -> QGroupBox:
+        box = QGroupBox("Datos cargados del Excel / manuales")
+        layout = QVBoxLayout(box)
+        self.source_table = QTableWidget(0, len(SOURCE_COLUMNS))
+        self.source_table.setHorizontalHeaderLabels(SOURCE_COLUMNS)
+        self.source_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.source_table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(self.source_table)
+        return box
+
     def _build_actions(self) -> QGridLayout:
         grid = QGridLayout()
         self.preview_btn = QPushButton("Cargar / Previsualizar")
@@ -186,7 +175,6 @@ class MainWindow(QMainWindow):
         self.cancel_btn = QPushButton("Cancelar")
         self.cancel_btn.clicked.connect(self._cancel)
         self.cancel_btn.setEnabled(False)
-        self.overwrite_check = QCheckBox("Sobrescribir salida existente")
 
         self.progress = QProgressBar()
         self.log = QPlainTextEdit()
@@ -196,16 +184,11 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.preview_btn, 0, 0)
         grid.addWidget(self.apply_btn, 0, 1)
         grid.addWidget(self.cancel_btn, 0, 2)
-        grid.addWidget(self.overwrite_check, 0, 3)
-        grid.addWidget(self.progress, 0, 4)
-        grid.addWidget(self.log, 1, 0, 1, 5)
+        grid.addWidget(self.progress, 0, 3)
+        grid.addWidget(self.log, 1, 0, 1, 4)
         return grid
 
     # ------------------------------------------------------------- path pickers
-    def _default_template(self) -> str:
-        candidate = Path.cwd() / "sello_proto.pdf"
-        return str(candidate) if candidate.exists() else ""
-
     def _browse_excel(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Elegir Excel", "", "Excel (*.xlsx)")
         if path:
@@ -217,95 +200,13 @@ class MainWindow(QMainWindow):
         if path:
             self.main_dir_edit.setText(path)
 
-    def _browse_template(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Elegir plantilla", "", "PDF (*.pdf)")
-        if path:
-            self.template_edit.setText(path)
-
-    def _browse_output(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "Elegir carpeta de salida")
-        if path:
-            self.output_edit.setText(path)
-
-    def _browse_reference_pre(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Referencia pre", "", "PDF (*.pdf)")
-        if path:
-            self.reference_pre_edit.setText(path)
-            self._update_profile_label()
-
-    def _browse_reference_post(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Referencia post", "", "PDF (*.pdf)")
-        if path:
-            self.reference_post_edit.setText(path)
-            self._update_profile_label()
-
-    # ------------------------------------------------------------ reference profile
-    def _update_profile_label(self) -> None:
-        self._resolve_options(show_errors=False, log=False)
-
-    def _resolve_options(
-        self, show_errors: bool = True, log: bool = False
-    ) -> Optional[StampOptions]:
-        """Return the stamp options for this batch.
-
-        With a complete pre/post reference pair the geometry is derived from it.
-        With no reference at all the fallback "auto" mode is used per page:
-        overlay the stamp when its area is free, otherwise insert a top band.
-        """
-        pre = self.reference_pre_edit.text().strip()
-        post = self.reference_post_edit.text().strip()
-
-        if not pre and not post:
-            options = StampOptions(page_mode="auto")
-            self._options = options
-            self.profile_label.setText(
-                "Sin referencia: autodetección por página (agrega banda sólo si el sello se superpone)."
-            )
-            if log:
-                self._log("Perfil: autodetección por página.")
-            return options
-
-        if not pre or not post:
-            message = "Carga el par de referencia completo (pre y post) o deja ambos vacíos."
-            self._options = None
-            self.profile_label.setText("Referencia incompleta: " + message)
-            if show_errors:
-                QMessageBox.warning(self, "Referencia", message)
-            return None
-
-        try:
-            options = derive_options(Path(pre), Path(post))
-        except Exception as exc:
-            self._options = None
-            self.profile_label.setText("Referencia inválida (revisá el par pre/post).")
-            if show_errors:
-                QMessageBox.warning(
-                    self,
-                    "Referencia",
-                    f"No se pudo derivar el perfil de referencia:\n{exc}",
-                )
-            if log:
-                self._log(f"[error] Referencia: {exc}")
-            return None
-
-        self._options = options
-        summary = self._profile_summary(options)
-        self.profile_label.setText(summary)
-        if log:
-            self._log("Perfil: " + summary)
-        return options
-
-    def _profile_summary(self, options: StampOptions) -> str:
-        margin = (
-            "default"
-            if options.stamp_right_margin is None
-            else f"{options.stamp_right_margin:g}"
+    def _stamp_options(self) -> StampOptions:
+        return StampOptions(
+            page_mode="auto" if self.mode_combo.currentIndex() == 0 else "overlay"
         )
-        return (
-            f"Banda {options.band:g} pt · modo {options.page_mode} · "
-            f"margen derecho {margin} · top {options.stamp_top:g} · "
-            f"marco {options.frame_width:g}"
-        )
+
+    def _output_dir(self) -> Path:
+        return Path(self.main_dir_edit.text().strip()) / OUTPUT_FOLDER
 
     # -------------------------------------------------------------- excel load
     def _load_excel(self, path: str) -> None:
@@ -338,6 +239,7 @@ class MainWindow(QMainWindow):
             )
             return
         self._log(f"Hoja '{sheet}': {len(self.rows)} repertorio(s) cargados.")
+        self._fill_source_table(self.rows)
         for row in self.rows:
             for issue in validate_row(row):
                 self._log(f"[{issue.level}] {issue.message}")
@@ -366,6 +268,7 @@ class MainWindow(QMainWindow):
         for issue in validate_row(row):
             self._log(f"[{issue.level}] {issue.message}")
         self.rows.append(row)
+        self._fill_source_table(self.rows)
         self.manual_summary.setText(
             f"{len(self.rows)} repertorio(s): "
             + ", ".join(f"{r.num_rep} ({r.proto_ini}-{r.proto_fin})" for r in self.rows)
@@ -389,16 +292,11 @@ class MainWindow(QMainWindow):
             )
             return
 
-        template = self.template_edit.text().strip()
-        if not template or not Path(template).exists():
-            QMessageBox.warning(self, "Falta", "La plantilla de membrete no existe.")
-            return
-
-        if self._resolve_options(log=True) is None:
-            return
+        output = self._output_dir()
+        self._log(f"Salida: '{output}' (no se sobrescriben los originales).")
 
         try:
-            groups = group_pdfs_by_folder(main_dir)
+            groups = group_pdfs_by_folder(main_dir, exclude_dirs=[output])
             assign_rows(groups, self.rows)
             assignments, issues = build_assignments(groups, self.rows)
         except Exception as exc:
@@ -414,6 +312,22 @@ class MainWindow(QMainWindow):
         for issue in issues:
             self._log(f"[{issue.level}] {issue.message}")
         self.apply_btn.setEnabled(bool(assignments))
+
+    def _fill_source_table(self, rows) -> None:
+        self.source_table.setRowCount(len(rows))
+        for i, row in enumerate(rows):
+            values = [
+                row.fecha_op.strftime("%d/%m/%Y") if row.fecha_op else "",
+                "" if row.num_docs is None else str(row.num_docs),
+                row.ot,
+                row.num_rep,
+                str(row.proto_ini),
+                str(row.proto_fin),
+                row.fecha_rep.strftime("%d/%m/%Y") if row.fecha_rep else "",
+                row.notario,
+            ]
+            for col, value in enumerate(values):
+                self.source_table.setItem(i, col, QTableWidgetItem(value))
 
     def _fill_table(self, assignments: List[Assignment]) -> None:
         self.table.setRowCount(len(assignments))
@@ -442,16 +356,8 @@ class MainWindow(QMainWindow):
     def _apply(self) -> None:
         if not self.assignments or not self._main_dir:
             return
-        options = self._resolve_options(log=True)
-        if options is None:
-            return
-        template_text = self.template_edit.text().strip()
-        output_text = self.output_edit.text().strip()
-        if not output_text:
-            output = self._main_dir.parent / f"{self._main_dir.name}_estampados"
-            self.output_edit.setText(str(output))
-        else:
-            output = Path(output_text)
+        options = self._stamp_options()
+        output = self._output_dir()
 
         jobs = []
         skipped = 0
@@ -470,7 +376,7 @@ class MainWindow(QMainWindow):
             assignment.proto = proto
             assignment.fecha_rep = parse_fecha(fecha_text) or assignment.fecha_rep
             dest = output_path_for(assignment.pdf_path, self._main_dir, output)
-            if dest.exists() and not self.overwrite_check.isChecked():
+            if dest.exists():
                 skipped += 1
                 continue
             jobs.append((assignment, dest))
@@ -491,7 +397,7 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self._set_busy(True)
 
-        self._worker = StampWorker(jobs, Path(template_text), options)
+        self._worker = StampWorker(jobs, DEFAULT_TEMPLATE, options)
         self._worker.item_done.connect(self._on_item_done)
         self._worker.finished.connect(self._on_finished)
         self._worker.start()

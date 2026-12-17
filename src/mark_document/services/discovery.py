@@ -3,15 +3,18 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from ..domain.models import FolderGroup, RepertorioRow
 
 
-def group_pdfs_by_folder(main_dir: Path) -> List[FolderGroup]:
+def group_pdfs_by_folder(
+    main_dir: Path, exclude_dirs: Optional[Iterable[Path]] = None
+) -> List[FolderGroup]:
     main_dir = Path(main_dir)
     if not main_dir.is_dir():
         raise NotADirectoryError(f"No es un directorio: {main_dir}")
+    excluded = {Path(directory).resolve() for directory in exclude_dirs or []}
 
     groups: List[FolderGroup] = []
     root_pdfs = sorted(p for p in main_dir.iterdir() if p.is_file() and _is_pdf(p))
@@ -19,6 +22,8 @@ def group_pdfs_by_folder(main_dir: Path) -> List[FolderGroup]:
         groups.append(FolderGroup(folder=main_dir, pdfs=root_pdfs))
 
     for child in sorted(p for p in main_dir.iterdir() if p.is_dir()):
+        if child.resolve() in excluded:
+            continue
         pdfs = sorted(p for p in child.rglob("*") if p.is_file() and _is_pdf(p))
         if pdfs:
             groups.append(FolderGroup(folder=child, pdfs=pdfs))

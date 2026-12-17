@@ -15,7 +15,7 @@ from ..domain.models import Assignment, StampValues
 @dataclass
 class StampOptions:
     band: float = 144.0  # extra height: 144 "reference", 72 top-shifted "extend"
-    page_mode: str = "reference"  # "reference" | "extend" | "auto" | "keep_a4_scale"
+    page_mode: str = "reference"  # "reference" | "extend" | "auto" | "overlay" | "keep_a4_scale"
     stamp_margin: float = 14.0  # legacy "keep_a4_scale" only
     stamp_height_ratio: float = 0.80  # legacy "keep_a4_scale" only
     stamp_right_margin: Optional[float] = None  # None -> reference default
@@ -69,7 +69,7 @@ def stamp_pdf(
         mode = _mode_scale(options)
         reference_border = None
         reference_scale = 1.0
-        if mode in ("reference", "extend", "auto"):
+        if mode in ("reference", "extend", "auto", "overlay"):
             reference_border = template.border_rect()
             if reference_border is not None and reference_border.width > 0:
                 reference_scale = options.frame_width / reference_border.width
@@ -124,6 +124,19 @@ def stamp_pdf(
                 _place_stamp_frame(
                     new_page, stamp, width, reference_border, reference_scale, options
                 )
+            elif mode == "overlay":
+                # "Sin agregado": keep the original page size and overlay the
+                # stamp at the top-right, even if content is already there.
+                new_page = out.new_page(width=width, height=height)
+                new_page.show_pdf_page(
+                    pymupdf.Rect(0, 0, width, height),
+                    doc,
+                    page.number,
+                    keep_proportion=False,
+                )
+                _place_stamp_frame(
+                    new_page, stamp, width, reference_border, reference_scale, options
+                )
             else:
                 new_page = out.new_page(width=width, height=height)
                 target = pymupdf.Rect(0, options.band, width, height)
@@ -142,7 +155,13 @@ def stamp_pdf(
 
 
 def _mode_scale(options: StampOptions) -> str:
-    if options.page_mode in ("reference", "extend", "auto", "keep_a4_scale"):
+    if options.page_mode in (
+        "reference",
+        "extend",
+        "auto",
+        "overlay",
+        "keep_a4_scale",
+    ):
         return options.page_mode
     return "reference"
 

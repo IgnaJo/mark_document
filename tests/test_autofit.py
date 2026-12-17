@@ -60,6 +60,24 @@ def test_auto_adds_top_band_when_area_is_occupied(tmp_path):
     assert "101041" in page.get_text()
 
 
+def test_overlay_keeps_height_even_with_content(tmp_path):
+    source = pymupdf.open(ASSETS / "pre_second_document.pdf")[0]
+    source_y = _word_y(source, "CONTRATO")
+    out = tmp_path / "overlay.pdf"
+    result = stamp_pdf(
+        ASSETS / "pre_second_document.pdf",
+        _values(),
+        MembreteTemplate(TEMPLATE),
+        out,
+        StampOptions(page_mode="overlay"),
+    )
+    assert result.ok, result.error
+    page = pymupdf.open(out)[0]
+    assert round(page.rect.height) == 792
+    assert round(_word_y(page, "CONTRATO") - source_y) == 0
+    assert "PROTOCOLIZADO" in page.get_text()
+
+
 def test_auto_decides_per_page(tmp_path):
     source = tmp_path / "two_pages.pdf"
     doc = pymupdf.open()

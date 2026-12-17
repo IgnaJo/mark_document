@@ -61,3 +61,21 @@ def test_end_to_end_pipeline(tmp_path):
         doc = pymupdf.open(dest)
         assert round(doc[0].rect.height) == 842 + 144
         doc.close()
+
+
+def test_discovery_excludes_output_subfolder(tmp_path):
+    main = tmp_path / "principal"
+    source_folder = main / "Nº Repertorio 87623 - Protocolizados 100 - 101"
+    source_folder.mkdir(parents=True)
+    _make_pdf(source_folder / "a.pdf")
+
+    output = main / "_estampados"
+    output.mkdir()
+    _make_pdf(output / "a_estampado.pdf")
+
+    groups = group_pdfs_by_folder(main)
+    assert {g.folder for g in groups} == {source_folder, output}
+
+    groups = group_pdfs_by_folder(main, exclude_dirs=[output])
+    assert [g.folder for g in groups] == [source_folder]
+    assert [p.name for g in groups for p in g.pdfs] == ["a.pdf"]

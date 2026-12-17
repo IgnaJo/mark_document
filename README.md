@@ -61,11 +61,15 @@ PYTHONPATH=src python3 -m mark_document.pipeline \
 
 - `--show-profile` imprime la geometría derivada (banda, modo, margen derecho, top y ancho de marco) sin estampar.
 
-### Integración con la UI
-- En la ventana principal, los campos **Referencia pre** y **Referencia post** son opcionales. Con un par completo se deriva el perfil (banda, modo, margen, top, marco) y se muestra debajo; con un solo campo cargado se avisa; con ambos vacíos se usa el fallback.
-- **Fallback sin referencia (modo `auto`, por página):** si el rectángulo del sello está libre (se ignoran fondos y rellenos blancos), se estampa superpuesto sin agrandar la página; si hay contenido, se inserta una banda arriba y se desplaza el contenido, con `banda = ceil(borde_inferior_del_marco + 12 − contenido_más_alto_en_la_zona)`. Con `example_pre` queda 612×792; con `pre_second_document` queda 612×864.
-- El mismo perfil resuelto se registra en el log al previsualizar y se pasa al worker al aplicar.
+### Interfaz de escritorio
+- La ventana muestra dos tablas: **Datos cargados del Excel / manuales** (filas crudas del registro: `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO`, `PROTO FIN`, `FECHA REP.`, `NOTARIO`) y **Asignación de PDFs** (carpeta, archivo, repertorio, protocolizado, fecha y estado).
+- El membrete es fijo (`sello_proto.pdf`); no se puede cambiar desde la UI.
+- El selector **Espacio** tiene dos opciones:
+  - `Agregar espacio superior`: modo `auto` por página; si el rectángulo del sello está libre (se ignoran fondos y rellenos blancos), se estampa sin agrandar; si hay contenido, se inserta una banda arriba con `banda = ceil(borde_inferior_del_marco + 12 − contenido_más_alto_en_la_zona)` y se desplaza el contenido.
+  - `Sin agregado`: modo `overlay`; se estampa sobre la página original, sin cambiar su altura ni desplazar el contenido.
+- **Cargar / Previsualizar** no carga el Excel (eso pasa al elegir archivo y hoja): descubre los PDFs del directorio (excluyendo la carpeta de salida), empareja carpetas con repertorios, asigna protocolizados, llena la tabla de asignación y habilita **Aplicar estampado**.
+- La salida se escribe en `_estampados`, subcarpeta del directorio principal, con la misma estructura de subcarpetas; los PDF originales nunca se sobrescriben.
 
 ### Tecnologías
 - Python + PyMuPDF (manipulación de PDF), openpyxl (lectura de Excel) y PySide6 (interfaz de escritorio).
-- La salida se escribe en una carpeta separada; nunca se sobrescribe el PDF original.
+- La salida se escribe en la subcarpeta `_estampados` del directorio principal; nunca se sobrescribe el PDF original.
