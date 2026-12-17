@@ -17,6 +17,7 @@ Rama: feat/mark-document. Estrategia de entrega: commit por unidad de trabajo. R
 - S10. UI de escritorio PySide6 con progreso en segundo plano (no congela la ventana).
 - S11. La salida debe alcanzar un resultado como `example_post.pdf` a partir de `example_pre.pdf`: página 612×936 (alto +144, contenido anclado arriba), marco del sello en la posición medida arriba-derecha, valores a 14 pt (protocolizado) y 13 pt (repertorio/fecha) y fecha `DD-MM-YYYY`.
 - S12. Pipeline por referencia: derivar la geometría de un par pre/post (modo, banda, margen derecho, top, ancho de marco) y reproducir `post_second_document.pdf` desde `pre_second_document.pdf` (página 612×864, banda 72 arriba con contenido desplazado, marco en 350.7..519.96). El sello debe incluir marco y etiquetas (anotación FreeText horneada).
+- S13. Fallback sin par de referencia en la UI: modo `auto` por página; si el rectángulo del sello está libre (ignorando fondos/rellenos blancos) estampa sin agrandar la página; si hay contenido inserta banda superior mínima (`ceil(borde_inferior + 12 − contenido_más_alto)`). La UI muestra el perfil derivado o el modo autodetección.
 
 Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO`, `PROTO FIN`, `FECHA REP.`, `NOTARIO`.
 
@@ -31,6 +32,7 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - T7. Tests, README y suite verde. — done — 8704120
 - T8. Modo `reference` que reproduce `example_post.pdf` (alto +144, contenido arriba, sello medido, valores 14/13 pt, fecha `DD-MM-YYYY`) + test de paridad. — done — 54901cd
 - T9. Pipeline por referencia (`mark_document.pipeline`) + `extend` con marco medido + bake de la anotación de la plantilla + tests de paridad del segundo documento. — done — d025ce0
+- T10. Integración UI: campos Referencia pre/post opcionales, resumen de perfil, resolvedor de opciones en preview/apply, modo `auto` por página + tests de autofit y UI. — done — 3f3ade4
 
 ## Log
 
@@ -53,3 +55,7 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - L16 (bug hallado y corregido): el marco y las etiquetas de `sello_proto.pdf` son una anotación FreeText; `show_pdf_page` la ignora, así que los sellos previos no tenían marco/etiquetas. Se corrige con `Document.bake()` antes de insertar valores.
 - L17 (decisión): `StampOptions` gana `stamp_right_margin`, `stamp_top`, `frame_width`; `extend` usa el marco medido. `pipeline.derive_options(pre, post)` mide banda, desplazamiento y marco; `stamp_from_reference(...)` aplica; CLI `--show-profile`.
 - L18 (verificación): pytest → 25 passed. CLI genera `/tmp/cli_second.pdf`. Píxeles oscuros del sello: doc1 4859(ref)/4881(mío), doc2 4822/4861; etiquetas presentes; diff medio 16.5/21.7.
+
+- L19 (usuario): "que se integre con la UI".
+- L20 (usuario): aclaración sobre autodetección → "mejor mantener como solo fallback": con par de referencia se deriva la geometría; sin par, la UI usa modo `auto` por página.
+- L21 (verificación): `auto` sobre `example_pre` → 612×792 (fondo blanco ignorado); sobre `pre_second_document` → 612×864, contenido desplazado 72; decisión por página en doc sintético. pytest → 33 passed (incluye tests offscreen de UI para auto, par example, par second, par incompleto e inválido).
