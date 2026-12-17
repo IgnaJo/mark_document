@@ -18,6 +18,7 @@ Rama: feat/mark-document. Estrategia de entrega: commit por unidad de trabajo. R
 - S11. La salida debe alcanzar un resultado como `example_post.pdf` a partir de `example_pre.pdf`: página 612×936 (alto +144, contenido anclado arriba), marco del sello en la posición medida arriba-derecha, valores a 14 pt (protocolizado) y 13 pt (repertorio/fecha) y fecha `DD-MM-YYYY`.
 - S12. Pipeline por referencia: derivar la geometría de un par pre/post (modo, banda, margen derecho, top, ancho de marco) y reproducir `post_second_document.pdf` desde `pre_second_document.pdf` (página 612×864, banda 72 arriba con contenido desplazado, marco en 350.7..519.96). El sello debe incluir marco y etiquetas (anotación FreeText horneada).
 - S13. Fallback sin par de referencia en la UI: modo `auto` por página; si el rectángulo del sello está libre (ignorando fondos/rellenos blancos) estampa sin agrandar la página; si hay contenido inserta banda superior mínima (`ceil(borde_inferior + 12 − contenido_más_alto)`). La UI muestra el perfil derivado o el modo autodetección.
+- S14. Simplificación de UI: tabla con los datos crudos del Excel/manuales; membrete fijo sin selector; salida en subcarpeta `_estampados` del directorio principal (misma estructura, sin sobrescribir originales); selector de espacio con `Agregar espacio superior` (auto) y `Sin agregado` (overlay). `Cargar / Previsualizar` descubre/empareja/asigna PDFs y llena la tabla de asignación; no carga el Excel.
 
 Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO`, `PROTO FIN`, `FECHA REP.`, `NOTARIO`.
 
@@ -34,6 +35,7 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - T9. Pipeline por referencia (`mark_document.pipeline`) + `extend` con marco medido + bake de la anotación de la plantilla + tests de paridad del segundo documento. — done — d025ce0
 - T10. Integración UI: campos Referencia pre/post opcionales, resumen de perfil, resolvedor de opciones en preview/apply, modo `auto` por página + tests de autofit y UI. — done — 3f3ade4
 - T11. Tolerancia de entrada real: alias de encabezado `N RE` y fechas con punto (`10 diciembre. 2026`); rango `30 al 03 ...` no se toma como fecha; aviso en UI ante hoja inválida + tests. — done — d394cc4
+- T12. Simplificación de UI (tabla Excel, plantilla fija, sin carpeta de salida ni referencias, selector auto/overlay, salida `_estampados` excluida del descubrimiento) + tests. — done — 0944a10
 
 ## Log
 
@@ -61,3 +63,6 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - L20 (usuario): aclaración sobre autodetección → "mejor mantener como solo fallback": con par de referencia se deriva la geometría; sin par, la UI usa modo `auto` por página.
 - L21 (verificación): `auto` sobre `example_pre` → 612×792 (fondo blanco ignorado); sobre `pre_second_document` → 612×864, contenido desplazado 72; decisión por página en doc sintético. pytest → 33 passed (incluye tests offscreen de UI para auto, par example, par second, par incompleto e inválido).
 - L22 (usuario): agregó `Indice_proto.xlsx` en assets y la UI reportó encabezados no coincidentes. Diagnóstico: encabezado `N RE` fuera de alias y fechas con punto (`10 diciembre. 2026`) no parseadas. Corregido en `excel.py` y `dates.py`; el archivo real lee 13 repertorios. pytest → 36 passed.
+- L23 (usuario): pidió tabla de datos del Excel, quitar examinar de plantilla (fija), quitar carpeta de salida (estampa en subcarpeta del directorio principal), quitar referencias pre/post y reemplazar por select `Agregar espacio superior` / `Sin agregado`; preguntó qué hace `Cargar / Previsualizar` (descubre PDFs, empareja repertorios, asigna protocolizados y habilita apply; el Excel ya se carga al elegir archivo/hoja).
+- L24 (decisión): la salida va a `_estampados` dentro del directorio principal, preservando la estructura; se excluye del descubrimiento para no reprocesar salidas en una segunda corrida. `Agregar espacio superior` = modo `auto`; `Sin agregado` = modo `overlay` nuevo (alterna sin cambiar altura).
+- L25 (verificación): pytest → 38 passed; smoke offscreen de la nueva UI; tabla de datos 8 columnas; sin campos de plantilla/salida/referencias.
