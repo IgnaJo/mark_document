@@ -40,6 +40,7 @@ flowchart TD
 - La herramienta acepta dos formas de carga, a elección del usuario: **Excel** o **ingreso manual** de los datos.
 - Con Excel, el usuario **elige qué hoja** clasificatoria utilizar.
 - La tabla de asignación se **pre-completa** con los valores cargados (`N° REP.`, `N°PROTO` a `PROTO FIN` y `FECHA REP.`). El operador puede ajustar cada fila antes de estampar, ya que los documentos no tienen un orden estricto respecto del número de protocolizado.
+- El lector tolera variantes de encabezado (`N° REP.`, `N RE`, `N° DOCS`, `N°PROTO`, etc.) y fechas en español con coma o punto (`10 diciembre. 2026`). Un rango como `30 al 03 noviembre. 2026` no se interpreta como fecha única.
 
 ### Membrete
 - Se dispone de una **plantilla del membrete** llamada "sello_proto" que define posición, tipografía y estilo del sello a estampar en la esquina superior derecha.

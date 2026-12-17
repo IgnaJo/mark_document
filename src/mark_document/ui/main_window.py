@@ -331,6 +331,11 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             self.rows = []
             self._log(f"Error leyendo hoja '{sheet}': {exc}")
+            QMessageBox.warning(
+                self,
+                "Excel",
+                f"No se pudo leer la hoja '{sheet}':\n{exc}",
+            )
             return
         self._log(f"Hoja '{sheet}': {len(self.rows)} repertorio(s) cargados.")
         for row in self.rows:

@@ -49,8 +49,12 @@ def parse_fecha(value: Any) -> Optional[date]:
     if not text:
         return None
 
-    text = text.replace(",", " ")
+    text = text.replace(",", " ").replace(".", " ")
     text = re.sub(r"\s+", " ", text).strip()
+
+    # A range such as "30 al 03 noviembre 2026" has no single date.
+    if re.search(r"\b\d{1,2}\s+al\s+\d{1,2}\b", text, re.IGNORECASE):
+        return None
 
     match = _SPANISH_DATE.search(text)
     if match:

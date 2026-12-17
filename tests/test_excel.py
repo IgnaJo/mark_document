@@ -58,3 +58,35 @@ def test_read_rows_other_sheet(tmp_path):
     assert len(rows) == 1
     assert rows[0].num_rep == "90001"
     assert rows[0].proto_count == 2
+
+
+def test_header_variant_and_dotted_dates(tmp_path):
+    path = tmp_path / "indice.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Indice"
+    ws.append(
+        ["FECHA OP", "N DOCS", "OT", "N RE", "N PROTO", "PROTO FIN", "FECHA REP", "NOTARIO "]
+    )
+    ws.append(
+        [
+            "30 al 03 noviembre. 2026",
+            100,
+            "772209",
+            100128,
+            195472,
+            195571,
+            "10 diciembre. 2026",
+            "Notario 1",
+        ]
+    )
+    wb.save(path)
+
+    rows = ExcelRegistry(path).read_rows("Indice")
+    assert len(rows) == 1
+    assert rows[0].num_rep == "100128"
+    assert rows[0].proto_ini == 195472
+    assert rows[0].proto_fin == 195571
+    assert rows[0].fecha_rep == date(2026, 12, 10)
+    assert rows[0].fecha_op is None
+    assert rows[0].notario == "Notario 1"
