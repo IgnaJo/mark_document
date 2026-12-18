@@ -74,3 +74,8 @@ PYTHONPATH=src python3 -m mark_document.pipeline \
 ### Tecnologías
 - Python + PyMuPDF (manipulación de PDF), openpyxl (lectura de Excel) y PySide6 (interfaz de escritorio).
 - La salida se escribe en la subcarpeta `_estampados` del directorio principal; nunca se sobrescribe el PDF original.
+
+### Build de Windows
+- `.github/workflows/build-windows.yml` corre en `windows-latest` con Python 3.11: instala dependencias y PyInstaller, ejecuta los tests y genera `dist/MarkDocument.exe`.
+- Se dispara con push o PR a `main`, y también manualmente (`workflow_dispatch`). El ejecutable se descarga como artefacto `MarkDocument-windows`.
+- La plantilla `sello_proto.pdf` se empaqueta dentro del ejecutable; en el modo onefile se resuelve desde `sys._MEIPASS`.

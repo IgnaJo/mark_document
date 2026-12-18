@@ -1,6 +1,7 @@
 """PySide6 main window: load registry (Excel or manual), preview and stamp."""
 from __future__ import annotations
 
+import sys
 from datetime import date
 from pathlib import Path
 from typing import List, Optional
@@ -50,7 +51,21 @@ SOURCE_COLUMNS = [
     "Notario",
 ]
 OUTPUT_FOLDER = "_estampados"
-DEFAULT_TEMPLATE = Path(__file__).resolve().parents[3] / "sello_proto.pdf"
+
+
+def _resource_dir() -> Path:
+    """Root for bundled data files.
+
+    PyInstaller onefile unpacks ``--add-data`` files into ``sys._MEIPASS``;
+    in a source checkout they live at the repository root.
+    """
+    bundled = getattr(sys, "_MEIPASS", None)
+    if bundled:
+        return Path(bundled)
+    return Path(__file__).resolve().parents[3]
+
+
+DEFAULT_TEMPLATE = _resource_dir() / "sello_proto.pdf"
 if not DEFAULT_TEMPLATE.exists():  # pragma: no cover - installed-package fallback
     DEFAULT_TEMPLATE = Path.cwd() / "sello_proto.pdf"
 

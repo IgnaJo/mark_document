@@ -1,0 +1,52 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]" "pyinstaller>=6,<7"
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Build executable
+        run: >
+          pyinstaller
+          --noconfirm
+          --clean
+          --onefile
+          --windowed
+          --name MarkDocument
+          --add-data "sello_proto.pdf:."
+          --add-data "src/mark_document/assets:mark_document/assets"
+          src/mark_document/main.py
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarkDocument-windows
+          path: dist/MarkDocument.exe
+          if-no-files-found: error
+          retention-days: 30
