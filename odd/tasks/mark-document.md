@@ -21,6 +21,7 @@ Rama: feat/mark-document. Estrategia de entrega: commit por unidad de trabajo. R
 - S14. Simplificación de UI: tabla con los datos crudos del Excel/manuales; membrete fijo sin selector; salida en subcarpeta `_estampados` del directorio principal (misma estructura, sin sobrescribir originales); selector de espacio con `Agregar espacio superior` (segundo ejemplo: +72 pt arriba, contenido desplazado, margen derecho 92.041) y `Sin agregado` (primer pipeline: +144 pt abajo, contenido anclado, margen derecho 30.529). `Cargar / Previsualizar` descubre/empareja/asigna PDFs y llena la tabla de asignación; no carga el Excel.
 - S15. Emparejamiento por posición: carpetas `P1`, `P2`, ... se asocian a la primera, segunda, ... fila del Excel cargado; si el nombre incluye `N° REP.` se mantiene el emparejamiento por número.
 - S16. El sello se estampa solo en la primera página del PDF; las páginas restantes se copian sin cambios (tamaño original, sin sello).
+- S17. Build de Windows por GitHub Actions: `.github/workflows/build-windows.yml` (windows-latest, Python 3.11, PyInstaller onefile/windowed), plantilla resuelta desde `sys._MEIPASS` y artefacto `MarkDocument-windows`.
 
 Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO`, `PROTO FIN`, `FECHA REP.`, `NOTARIO`.
 
@@ -41,6 +42,7 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - T13. Emparejamiento posicional `P<n>` + test. — done — e5ee8c1
 - T14. Sello solo en la primera página + `auto` siempre agrega espacio según los pares pre/post + tests. — done — f19fadc
 - T15. Corrección de semántica: `Sin agregado` = primer pipeline (+144 abajo) y `Agregar espacio superior` = segundo ejemplo (+72 arriba), perfiles fijos sin autodetección + tests. — done — bf2f584
+- T16. Workflow de build Windows + resolución de plantilla en ejecutable congelado. — done — adc66c1
 
 ## Log
 
@@ -78,3 +80,5 @@ Columnas del Excel (quoted): `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO
 - L30 (usuario): "al procesar ocn la ui un pdf real de P1 el resultado no se asemja al examplet post, eligiendo "sin agregad", porque se supone que "sin agregado" es para el primer pipeline, el que estapa arriba y agrega espacio abajo y "agegar espacio" es para el segndo ejemplo de documento el cual necesita agergar espacio superior. no toques el codigo hasta que aclaremos"
 - L31 (usuario): "ambas preguntas si" — confirma que `Sin agregado` debe dar exactamente `example_post` (612×936, +144 abajo, sin autodetección) y `Agregar espacio superior` debe aplicar siempre el segundo ejemplo (+72 arriba, margen 92.04, sin autodetección).
 - L32 (verificación): perfiles fijos `NO_TOP_SPACE_PROFILE` y `TOP_SPACE_PROFILE` en `pipeline.py`, mapeados en la UI; se elimina el modo `auto`. PDF real P1 (14 páginas): `Sin agregado` → página 1 612×936, desplazamiento 0, sello x0 404.0; `Agregar espacio superior` → 612×864, desplazamiento 72, sello x0 342.5; páginas 2–14 intactas sin sello. pytest → 40 passed.
+- L33 (usuario): "perfecto, corrobore el resultado final y ahora si cumple. ahora genera el yaml para generar el build para windows por github action"
+- L34 (verificación): YAML validado con parser; `pytest` → 40 passed;/assets de referencia rastreados en git; `Indice_proto.xlsx` sigue sin versionarse (no requerido por la app).
