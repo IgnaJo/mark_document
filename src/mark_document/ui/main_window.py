@@ -32,6 +32,7 @@ from ..adapters.manual import build_manual_row
 from ..domain.dates import parse_fecha
 from ..domain.models import Assignment, Issue, RepertorioRow
 from ..domain.rules import validate_row
+from ..pipeline import NO_TOP_SPACE_PROFILE, TOP_SPACE_PROFILE
 from ..services.assignment import build_assignments
 from ..services.discovery import assign_rows, group_pdfs_by_folder
 from ..services.stamping import StampOptions, output_path_for
@@ -105,9 +106,9 @@ class MainWindow(QMainWindow):
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Agregar espacio superior", "Sin agregado"])
         self.mode_combo.setToolTip(
-            "Agregar espacio superior reserva el espacio de los ejemplos pre/post "
-            "antes de estampar (solo primera página); Sin agregado estampa sobre "
-            "la página original."
+            "Agregar espacio superior inserta 72 pt arriba y desplaza el contenido "
+            "(post_second_document); Sin agregado agrega 144 pt abajo y mantiene "
+            "el contenido arriba (example_post). El sello va solo en la primera página."
         )
 
         grid.addWidget(QLabel("Excel (.xlsx):"), 0, 0)
@@ -202,9 +203,11 @@ class MainWindow(QMainWindow):
             self.main_dir_edit.setText(path)
 
     def _stamp_options(self) -> StampOptions:
-        return StampOptions(
-            page_mode="auto" if self.mode_combo.currentIndex() == 0 else "overlay"
-        )
+        # Index 0 = "Agregar espacio superior" (second example, band on top);
+        # index 1 = "Sin agregado" (first pipeline, space added below).
+        if self.mode_combo.currentIndex() == 0:
+            return TOP_SPACE_PROFILE
+        return NO_TOP_SPACE_PROFILE
 
     def _output_dir(self) -> Path:
         return Path(self.main_dir_edit.text().strip()) / OUTPUT_FOLDER

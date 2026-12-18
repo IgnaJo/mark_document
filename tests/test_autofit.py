@@ -5,6 +5,7 @@ import pymupdf
 
 from mark_document.adapters.membrete import MembreteTemplate
 from mark_document.domain.models import StampValues
+from mark_document.pipeline import NO_TOP_SPACE_PROFILE, TOP_SPACE_PROFILE
 from mark_document.services.stamping import StampOptions, stamp_pdf
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,27 +34,38 @@ def _heading_y(page):
     return None
 
 
-def test_auto_adds_reference_space_when_area_is_free(tmp_path):
-    out = tmp_path / "free.pdf"
+def _stamp_xobject(page):
+    stamps = [x for x in page.get_xobjects() if 150 < (x[3][2] - x[3][0]) < 220]
+    assert stamps, "stamp xobject not found"
+    return stamps[0][3]
+
+
+def test_no_top_space_profile_reproduces_example_post(tmp_path):
+    out = tmp_path / "example_out.pdf"
     result = stamp_pdf(
         ASSETS / "example_pre.pdf",
         _values(),
         MembreteTemplate(TEMPLATE),
         out,
-        StampOptions(page_mode="auto"),
+        NO_TOP_SPACE_PROFILE,
     )
     assert result.ok, result.error
     pre = pymupdf.open(ASSETS / "example_pre.pdf")[0]
     page = pymupdf.open(out)[0]
-    # A free stamp area still gets the 144pt reference space, like example_post.
+    # First pipeline: +144 pt below, content anchored at the top.
     assert round(page.rect.height) == 936
     assert abs(_heading_y(page) - _heading_y(pre)) < 0.5
     assert "PROTOCOLIZADO" in page.get_text()
     assert "199540" in page.get_text()
+    x0, _, x1, y1_pdf = _stamp_xobject(page)
+    top = page.rect.height - y1_pdf
+    assert abs(x0 - 404.04) < 1.5
+    assert abs(top - 11.34) < 1.5
+    assert abs(x1 - 588.51) < 1.5
 
 
-def test_auto_adds_top_band_when_area_is_occupied(tmp_path):
-    out = tmp_path / "occupied.pdf"
+def test_top_space_profile_reproduces_post_second_document(tmp_path):
+    out = tmp_path / "second_out.pdf"
     source = pymupdf.open(ASSETS / "pre_second_document.pdf")[0]
     source_y = _word_y(source, "CONTRATO")
     result = stamp_pdf(
@@ -61,21 +73,20 @@ def test_auto_adds_top_band_when_area_is_occupied(tmp_path):
         _values(),
         MembreteTemplate(TEMPLATE),
         out,
-        StampOptions(page_mode="auto"),
+        TOP_SPACE_PROFILE,
     )
     assert result.ok, result.error
     page = pymupdf.open(out)[0]
-    # Same as post_second_document: +72 top band, stamp 92.04 from the right.
+    # Second example: +72 pt band on top, content shifted down.
     assert round(page.rect.height) == 864
     assert round(_word_y(page, "CONTRATO") - source_y) == 72
     assert "PROTOCOLIZADO" in page.get_text()
     assert "101041" in page.get_text()
-    stamp = [x for x in page.get_xobjects() if 150 < (x[3][2] - x[3][0]) < 220]
-    assert stamp
-    x0, _, x1, y1_pdf = stamp[0][3]
+    x0, _, x1, y1_pdf = _stamp_xobject(page)
     top = page.rect.height - y1_pdf
     assert abs(x0 - 342.51) < 1.5
     assert abs(top - 11.33) < 1.5
+    assert abs((x1 - x0) - 184.45) < 2.0
 
 
 def test_overlay_keeps_height_even_with_content(tmp_path):
@@ -96,14 +107,14 @@ def test_overlay_keeps_height_even_with_content(tmp_path):
     assert "PROTOCOLIZADO" in page.get_text()
 
 
-def test_auto_stamps_only_first_page_and_keeps_rest(tmp_path):
+def test_profile_stamps_only_first_page_and_keeps_rest(tmp_path):
     source = tmp_path / "two_pages.pdf"
     doc = pymupdf.open()
     first = doc.new_page(width=612, height=792)
-    first.insert_text((72, 120), "pagina libre")
+    first.insert_text((72, 120), "pagina uno")
     second = doc.new_page(width=612, height=792)
-    second.insert_text((450, 20), "ocupa")
-    second_y = [w for w in second.get_text("words") if w[4] == "ocupa"][0][1]
+    second.insert_text((72, 120), "pagina dos")
+    second_y = _word_y(second, "dos")
     doc.save(source)
     doc.close()
 
@@ -113,15 +124,15 @@ def test_auto_stamps_only_first_page_and_keeps_rest(tmp_path):
         _values(),
         MembreteTemplate(TEMPLATE),
         out,
-        StampOptions(page_mode="auto"),
+        NO_TOP_SPACE_PROFILE,
     )
     assert result.ok, result.error
     result_doc = pymupdf.open(out)
     assert result_doc.page_count == 2
-    # First page: reference space (+144) and stamp.
+    # First page: first-pipeline profile (+144) and stamp.
     assert round(result_doc[0].rect.height) == 792 + 144
     assert "PROTOCOLIZADO" in result_doc[0].get_text()
     # Second page: untouched, original size, no stamp.
     assert round(result_doc[1].rect.height) == 792
-    assert abs(_word_y(result_doc[1], "ocupa") - second_y) < 0.01
+    assert abs(_word_y(result_doc[1], "dos") - second_y) < 0.01
     assert "PROTOCOLIZADO" not in result_doc[1].get_text()

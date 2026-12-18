@@ -5,7 +5,13 @@ import pymupdf
 
 from mark_document.adapters.membrete import MembreteTemplate
 from mark_document.domain.models import StampValues
-from mark_document.pipeline import derive_options, main, stamp_from_reference
+from mark_document.pipeline import (
+    NO_TOP_SPACE_PROFILE,
+    TOP_SPACE_PROFILE,
+    derive_options,
+    main,
+    stamp_from_reference,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "src" / "mark_document" / "assets"
@@ -30,6 +36,15 @@ def test_derive_options_second_reference():
     assert abs(opts.stamp_right_margin - 92.04) < 0.05
     assert abs(opts.stamp_top - 18.88) < 0.05
     assert abs(opts.frame_width - 169.26) < 0.1
+
+
+def test_builtin_profiles_match_reference_pairs():
+    assert NO_TOP_SPACE_PROFILE == derive_options(
+        ASSETS / "example_pre.pdf", ASSETS / "example_post.pdf"
+    )
+    assert TOP_SPACE_PROFILE == derive_options(
+        ASSETS / "pre_second_document.pdf", ASSETS / "post_second_document.pdf"
+    )
 
 
 def _line_y(page, needle):

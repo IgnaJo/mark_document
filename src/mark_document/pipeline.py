@@ -24,6 +24,27 @@ from .services.stamping import StampOptions, StampResult, stamp_pdf
 
 _FRAME_TOP_LIMIT = 100.0
 
+# Built-in UI profiles measured from the reference pairs in ``assets``.
+# "Sin agregado" is the first pipeline (example_pre -> example_post): the
+# stamp goes at the top and 144 pt are added below while the content stays
+# anchored at the top.
+NO_TOP_SPACE_PROFILE = StampOptions(
+    band=144.0,
+    page_mode="reference",
+    stamp_right_margin=30.529,
+    stamp_top=18.879,
+    frame_width=169.257,
+)
+# "Agregar espacio superior" is the second example (pre_second -> post_second):
+# a 72 pt band is inserted at the top and the content shifts down.
+TOP_SPACE_PROFILE = StampOptions(
+    band=72.0,
+    page_mode="extend",
+    stamp_right_margin=92.041,
+    stamp_top=18.879,
+    frame_width=169.257,
+)
+
 
 def derive_options(reference_pre: Path, reference_post: Path) -> StampOptions:
     """Measure the operation from a reference pair and return its options."""

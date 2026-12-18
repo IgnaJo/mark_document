@@ -10,6 +10,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from mark_document.adapters.excel import ExcelRegistry  # noqa: E402
+from mark_document.pipeline import NO_TOP_SPACE_PROFILE, TOP_SPACE_PROFILE  # noqa: E402
 from mark_document.ui.main_window import MainWindow  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,10 +53,10 @@ def _registry_file(path: Path) -> Path:
 
 
 def test_mode_select_maps_to_options(window):
-    window.mode_combo.setCurrentIndex(0)
-    assert window._stamp_options().page_mode == "auto"
-    window.mode_combo.setCurrentIndex(1)
-    assert window._stamp_options().page_mode == "overlay"
+    window.mode_combo.setCurrentIndex(0)  # Agregar espacio superior
+    assert window._stamp_options() is TOP_SPACE_PROFILE
+    window.mode_combo.setCurrentIndex(1)  # Sin agregado
+    assert window._stamp_options() is NO_TOP_SPACE_PROFILE
 
 
 def test_output_dir_is_inside_main_dir(window):

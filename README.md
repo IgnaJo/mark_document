@@ -65,9 +65,9 @@ PYTHONPATH=src python3 -m mark_document.pipeline \
 - La ventana muestra dos tablas: **Datos cargados del Excel / manuales** (filas crudas del registro: `FECHA OP`, `N° DOCS`, `OT`, `N° REP.`, `N°PROTO`, `PROTO FIN`, `FECHA REP.`, `NOTARIO`) y **Asignación de PDFs** (carpeta, archivo, repertorio, protocolizado, fecha y estado).
 - El membrete es fijo (`sello_proto.pdf`); no se puede cambiar desde la UI.
 - El sello se estampa **solo en la primera página**; el resto de las páginas se conserva intacto (mismo tamaño, sin sello).
-- El selector **Espacio** tiene dos opciones:
-  - `Agregar espacio superior`: siempre reserva espacio como en los pares pre/post de `assets`. Si el área del sello está libre (se ignoran fondos y rellenos blancos), agrega 144 pt abajo con el contenido anclado arriba (como `example_pre.pdf` → `example_post.pdf`); si hay contenido, inserta una banda arriba de al menos 72 pt y desplaza el contenido (como `pre_second_document.pdf` → `post_second_document.pdf`).
-  - `Sin agregado`: modo `overlay`; se estampa sobre la página original, sin cambiar su altura ni desplazar el contenido.
+- El selector **Espacio** tiene dos opciones, cada una con la geometría fija de un par pre/post de `assets` (sin autodetección):
+  - `Sin agregado`: primer pipeline (`example_pre.pdf` → `example_post.pdf`). Estampa arriba y **agrega 144 pt abajo**, con el contenido anclado arriba; página 612×936 y marco a 30.53 pt del borde derecho.
+  - `Agregar espacio superior`: segundo ejemplo (`pre_second_document.pdf` → `post_second_document.pdf`). **Agrega 72 pt arriba**, desplaza el contenido hacia abajo y estampa; página 612×864 y marco a 92.04 pt del borde derecho.
 - **Cargar / Previsualizar** no carga el Excel (eso pasa al elegir archivo y hoja): descubre los PDFs del directorio (excluyendo la carpeta de salida), empareja carpetas con repertorios, asigna protocolizados, llena la tabla de asignación y habilita **Aplicar estampado**.
 - La salida se escribe en `_estampados`, subcarpeta del directorio principal, con la misma estructura de subcarpetas; los PDF originales nunca se sobrescriben.
 
