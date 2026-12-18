@@ -59,6 +59,13 @@ def test_mode_select_maps_to_options(window):
     assert window._stamp_options() is NO_TOP_SPACE_PROFILE
 
 
+def test_resource_dir_uses_bundle_root_when_frozen(monkeypatch):
+    import mark_document.ui.main_window as module
+
+    monkeypatch.setattr(module.sys, "_MEIPASS", "C:\\bundle", raising=False)
+    assert module._resource_dir() == Path("C:\\bundle")
+
+
 def test_output_dir_is_inside_main_dir(window):
     window.main_dir_edit.setText("/tmp/principal")
     assert window._output_dir() == Path("/tmp/principal/_estampados")
