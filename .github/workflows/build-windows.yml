@@ -2,9 +2,9 @@ name: Build Windows
 
 on:
   push:
-    branches: [main]
+    branches: [feat/mark-document, main]
   pull_request:
-    branches: [main]
+    branches: [feat/mark-document, main]
   workflow_dispatch:
 
 permissions:
